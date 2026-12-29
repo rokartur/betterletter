@@ -7,7 +7,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -24,6 +24,7 @@ use crate::ui::choice::{Pick, choice};
 use crate::ui::icons::{AppIcon, LOOKS};
 use crate::ui::mail_list::choose_columns;
 use crate::ui::{self, TEXT, Variant};
+use crate::update::{self, CURRENT, Updates};
 use crate::{files, notify, tr};
 
 fn sizes(sizes: &[f32]) -> Vec<Pick<f32>> {
@@ -101,6 +102,20 @@ fn people(cx: &App) -> SettingGroup {
     if closed { group.item(open) } else { group }
 }
 
+/// The version of the app, and what is known of a newer one.
+fn version(cx: &App) -> SettingItem {
+    let updates = Updates::of(cx).read(cx);
+    let (found, can_look) = (updates.release().is_some(), updates.can_look());
+    let field = SettingField::render(move |_, _, _| {
+        if found {
+            return ui::button("show-version", Variant::Primary, tr!("update.show")).h(px(28.)).on_click(|_, _, cx| update::show_in_main(cx));
+        }
+        let look = |_: &ClickEvent, _: &mut Window, cx: &mut App| Updates::of(cx).update(cx, |updates, cx| updates.look(false, cx));
+        ui::button("look-for-version", Variant::Secondary, tr!("update.look")).h(px(28.)).disabled(!can_look).on_click(look)
+    });
+    SettingItem::new(tr!("settings.version", version = CURRENT), field).id("version").description(updates.status())
+}
+
 pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -> SettingPage {
     let checks = [Check::Always, Check::Every(1), Check::Every(5), Check::Every(15), Check::Every(30), Check::Every(60), Check::ByHand];
     let checks = checks.into_iter().map(|check| {
@@ -132,11 +147,19 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
     let languages = vec![Pick::new(Language::System, tr!("settings.by_system")), Pick::new(Language::English, "English"), Pick::new(Language::Polish, "Polski")];
     let page = SettingPage::new(tr!("settings.general"))
         .icon(IconName::Settings)
+        .group(SettingGroup::new().item(mailer(mailers, page)).item(pick(
+            "language",
+            tr!("settings.language"),
+            languages,
+            |settings| settings.language,
+            |settings, language| settings.language = language,
+        )))
         .group(
             SettingGroup::new()
-                .item(mailer(mailers, page))
-                .item(pick("language", tr!("settings.language"), languages, |settings| settings.language, |settings, language| settings.language = language))
-                .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note"))),
+                .title(tr!("settings.updates_title"))
+                .item(version(cx))
+                .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note")))
+                .item(switch("betas", tr!("settings.betas"), |settings| settings.betas, |settings, on| settings.betas = on).description(tr!("settings.betas_note"))),
         )
         .group(
             SettingGroup::new()

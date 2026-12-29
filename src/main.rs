@@ -177,9 +177,14 @@ fn set_up(engine: Engine, news: async_channel::Receiver<Event>, home: PathBuf, s
     news::follow(&post, cx);
     cx.on_app_quit(move |cx| {
         downloads::quit(cx);
-        let engine = engine.clone();
+        let (engine, update) = (engine.clone(), update::waiting(cx));
         // In the future, not before it: the windows close in between, and their drafts are saved as they do.
-        async move { engine.close(Duration::from_secs(2)) }
+        async move {
+            engine.close(Duration::from_secs(2));
+            if let Some(staged) = update {
+                update::finish(&staged);
+            }
+        }
     })
     .detach();
     let awake = post.clone();

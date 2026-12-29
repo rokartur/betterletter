@@ -17,7 +17,7 @@ use gpui_kit::{
 use crate::crash::Crash;
 use crate::post::Post;
 use crate::settings::{self, Notify, Reading, Settings};
-use crate::update::{Ready, Updates};
+use crate::update::{Release, Stage, Updates};
 use crate::{demo, ui, windows};
 
 /// How long anything may take on a computer that has other things to do.
@@ -70,6 +70,15 @@ impl Trial {
             settled && complete && there == inbox
         });
         app
+    }
+
+    fn has_update(&mut self, stage: Stage) {
+        self.cx.update(|cx| {
+            Updates::of(cx).update(cx, |updates, cx| {
+                updates.stage = stage;
+                cx.notify();
+            })
+        });
     }
 
     fn within<R>(&mut self, run: impl FnOnce(&mut Window, &mut App) -> R) -> R {
@@ -576,12 +585,7 @@ fn what_went_wrong_the_last_time_becomes_a_message_once_the_user_wants_it(cx: &m
 #[gpui_kit::test]
 fn a_downloaded_version_says_what_is_new_in_it(cx: &mut TestAppContext) {
     let mut app = Trial::start("update", cx, |_| {});
-    app.cx.update(|cx| {
-        Updates::of(cx).update(cx, |updates, cx| {
-            updates.ready = Some(Ready { version: "9.0.0".into(), notes: "- faster".into(), staged: PathBuf::new() });
-            cx.notify();
-        });
-    });
+    app.has_update(Stage::Ready { release: release(), staged: PathBuf::new() });
     app.until_there("show-update");
     // The box opens slowly, and its button moves until it is open.
     app.wait(Duration::from_millis(400));
@@ -589,6 +593,10 @@ fn a_downloaded_version_says_what_is_new_in_it(cx: &mut TestAppContext) {
     app.until_there("release-notes");
     app.press("escape");
     app.until("the dialog to go", |app| app.within(|window, _| window.try_find("release-notes").is_none()));
+}
+
+fn release() -> Release {
+    Release { version: "9.0.0".parse().unwrap(), zip: String::new(), notes: "- **faster**".into() }
 }
 
 #[gpui_kit::test]
@@ -611,6 +619,46 @@ fn an_account_gets_a_description_from_its_menu(cx: &mut TestAppContext) {
     app.until("the new name", |app| app.has("Praca"));
     let kept = app.engine().store().accounts().unwrap().into_iter().find(|own| own.id == account.id).unwrap();
     assert_eq!((kept.label.as_str(), kept.email), ("Praca", account.email));
+}
+
+#[gpui_kit::test]
+fn an_app_that_cannot_be_replaced_says_where_the_new_one_is(cx: &mut TestAppContext) {
+    let mut app = Trial::start("update-by-hand", cx, |_| {});
+    app.has_update(Stage::ByHand(release()));
+    app.cx.update(|cx| ui::settings::open(ui::settings::Page::General, cx));
+    app.turn_to_new_window();
+    app.click("show-version");
+    app.window = app.cx.windows()[0];
+    app.until_there("by-hand");
+    app.until("the way to download it", |app| app.has("Download"));
+    app.click_named("Download", 0);
+    app.until("the dialog to go", |app| app.within(|window, _| window.try_find("by-hand").is_none()));
+}
+
+#[gpui_kit::test]
+fn a_version_somebody_asked_for_shows_how_far_it_is(cx: &mut TestAppContext) {
+    let mut app = Trial::start("update-progress", cx, |_| {});
+    app.has_update(Stage::Loading { version: "9.0.0".parse().unwrap(), share: 0.4 });
+    app.wait(Duration::from_millis(400));
+    assert!(app.within(|window, _| window.try_find("update-task").is_none()));
+    app.cx.update(|cx| {
+        Updates::of(cx).update(cx, |updates, cx| {
+            updates.asked = true;
+            cx.notify();
+        })
+    });
+    app.until_there("update-task");
+}
+
+#[gpui_kit::test]
+fn a_waiting_version_is_put_in_place_at_the_end_unless_updates_are_off(cx: &mut TestAppContext) {
+    let mut app = Trial::start("update-quit", cx, |_| {});
+    let waiting = |app: &mut Trial| app.cx.update(|cx| crate::update::waiting(cx));
+    assert_eq!(waiting(&mut app), None);
+    app.has_update(Stage::Ready { release: release(), staged: "/stage".into() });
+    assert_eq!(waiting(&mut app), Some("/stage".into()));
+    app.cx.update(|cx| crate::settings::change(cx, |settings| settings.updates = false));
+    assert_eq!(waiting(&mut app), None);
 }
 
 #[gpui_kit::test]

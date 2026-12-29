@@ -29,6 +29,7 @@ use crate::ui::conditions::Changed;
 use crate::ui::icons::AppIcon;
 use crate::ui::rules::ActionList;
 use crate::ui::{self, BAR, TEXT, Variant};
+use crate::update::Updates;
 use crate::{keys, tr, windows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +76,7 @@ impl SettingsWindow {
         let events = vec![
             cx.observe(&post, |this: &mut SettingsWindow, _, cx| this.accounts_changed(cx)),
             cx.observe(&Contacts::of(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()),
             cx.observe_window_activation(window, |this, window, cx| {
                 // The default app may have been changed in the system's settings meanwhile, and what this app may do.
                 if window.is_window_active() {

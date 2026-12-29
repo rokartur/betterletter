@@ -1,6 +1,6 @@
 //! The few HTTPS requests the app makes: server lookups, OAuth tokens, list unsubscribes and the pictures of messages.
 
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -70,15 +70,26 @@ pub fn picture(url: &str, patience: Duration) -> Result<Vec<u8>> {
     response.body_mut().with_config().limit(12 << 20).read_to_vec().map_err(|error| offline(url, error))
 }
 
-/// Saves what is at `url` as `path`, up to 300 MB.
-pub fn file(url: &str, path: &std::path::Path) -> Result<()> {
+/// Saves what is at `url` as `path`, up to 300 MB. `went` hears how many bytes there are and of how many, 0 when the server
+/// does not say.
+pub fn file(url: &str, path: &std::path::Path, mut went: impl FnMut(u64, u64)) -> Result<()> {
     let mut response = agent().get(url).config().timeout_global(Some(Duration::from_secs(900))).build().call().map_err(|error| offline(url, error))?;
     if response.status() != 200 {
         return Err(Error::Refused(Reason::Status(response.status().as_u16()).into()));
     }
     let mut file = std::fs::File::create(path).map_err(|error| Error::file(path, error))?;
-    std::io::copy(&mut response.body_mut().with_config().limit(300 << 20).reader(), &mut file)?;
-    Ok(())
+    let total = response.body().content_length().unwrap_or_default();
+    let mut reader = response.body_mut().with_config().limit(300 << 20).reader();
+    let (mut piece, mut done) = (vec![0; 64 << 10], 0);
+    loop {
+        let length = reader.read(&mut piece)?;
+        if length == 0 {
+            return Ok(());
+        }
+        file.write_all(&piece[..length]).map_err(|error| Error::file(path, error))?;
+        done += length as u64;
+        went(done, total);
+    }
 }
 
 /// Posts a form; the status and the body come back whatever they are, since OAuth explains its refusals in the body.
@@ -108,4 +119,34 @@ fn offline(url: &str, error: ureq::Error) -> Error {
 
 fn host(url: &str) -> String {
     url::Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_string)).unwrap_or_else(|| url.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+
+    use super::file;
+
+    #[test]
+    fn a_file_says_how_much_of_it_is_here_and_one_cut_short_is_no_file() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for sent in [200_000, 100_000] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n");
+                let _ = stream.write_all(&vec![7; sent]);
+            }
+        });
+        let path = std::env::temp_dir().join(format!("betterletter-http-file-{}", std::process::id()));
+        let mut steps = Vec::new();
+        file(&url, &path, |done, total| steps.push((done, total))).unwrap();
+        assert_eq!(steps.last(), Some(&(200_000, 200_000)));
+        assert!(steps.is_sorted());
+        assert_eq!(std::fs::read(&path).unwrap(), vec![7; 200_000]);
+        assert!(file(&url, &path, |_, _| {}).is_err());
+        std::fs::remove_file(path).unwrap();
+    }
 }

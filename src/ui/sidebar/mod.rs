@@ -17,6 +17,7 @@ use betterletter_core::engine::{Status, TaskKind};
 use betterletter_core::{AccountId, Conversation, Error, FolderId, Place, SmartId};
 use gpui_kit::base::actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectUp};
 use gpui_kit::base::{ElementExt as _, ObservedElement, TestSupportExt as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::Scrollbar;
@@ -35,7 +36,7 @@ use crate::ui::icons::AppIcon;
 use crate::ui::mail_list::Dragging;
 use crate::ui::motion::{self, Reveal};
 use crate::ui::{self, CONTROL, Ghost, Variant};
-use crate::update::{self, Updates};
+use crate::update::{self, Stage, Updates};
 
 use drag::Drag;
 use rows::{Fold, Heading, Key, Row, Spot, taken_in};
@@ -546,7 +547,7 @@ impl Sidebar {
 
     /// A new version that waits for a restart, and what went wrong the last time.
     fn render_notes(&self, window: &mut Window, cx: &mut Context<Sidebar>) -> Vec<Reveal> {
-        let update = Updates::of(cx).read(cx).ready.as_ref().map(|ready| ("update".into(), ready.version.clone()));
+        let update = Updates::of(cx).read(cx).title().map(|title| ("update".into(), title));
         let update = motion::kept("update-note", update.into_iter().collect(), window, cx);
         let crash = cx.global::<Crash>().0.is_some().then(|| ("crash".into(), ()));
         let crash = motion::kept("crash-note", crash.into_iter().collect(), window, cx);
@@ -562,8 +563,7 @@ impl Sidebar {
         });
         let update = update.into_iter().map(|kept| {
             let show = ui::button("show-update", Variant::Primary, tr!("update.show")).h(px(26.)).on_click(|_, window, cx| update::show(window, cx));
-            let name = tr!("update.title", version = kept.thing);
-            let look = note("update", Icon::new(IconName::ArrowUp).text_color(theme.primary), theme.primary, name, cx).role(gpui_kit::Role::Status).child(h_flex().pt_1().child(show));
+            let look = note("update", Icon::new(IconName::ArrowUp).text_color(theme.primary), theme.primary, kept.thing.clone(), cx).role(gpui_kit::Role::Status).child(h_flex().pt_1().child(show));
             kept.show(Axis::Vertical, look)
         });
         crash.chain(update).collect()
@@ -571,7 +571,6 @@ impl Sidebar {
 
     /// What is being imported or exported, and how far it is.
     fn render_tasks(&self, window: &mut Window, cx: &mut Context<Sidebar>) -> Vec<Reveal> {
-        let muted = cx.theme().muted_foreground;
         let running = self.post.read(cx).running().map(|task| (("running", task.id).into(), task.clone())).collect();
         motion::kept("tasks", running, window, cx)
             .into_iter()
@@ -583,24 +582,37 @@ impl Sidebar {
                     TaskKind::Export => tr!("task.export", name = task.name),
                 };
                 let share = if task.total > 0 { task.done as f32 / task.total as f32 * 100. } else { 0. };
-                let look = v_flex()
-                    .mx_3()
-                    .mb_2()
-                    .gap_1()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(
-                        h_flex().gap_1().child(div().flex_1().min_w_0().truncate().child(name)).child(
-                            ui::icon_button(("stop", id as usize), Variant::Ghost, IconName::Close, tr!("task.stop"))
-                                .size(px(20.))
-                                .on_click(cx.listener(move |this, _, _, cx| this.post.read(cx).engine.cancel_task(id))),
-                        ),
-                    )
-                    .child(Progress::new(("task", id as usize)).value(share).loading(task.total == 0));
-                line.show(Axis::Vertical, look)
+                let stop = ui::icon_button(("stop", id as usize), Variant::Ghost, IconName::Close, tr!("task.stop"))
+                    .size(px(20.))
+                    .on_click(cx.listener(move |this, _, _, cx| this.post.read(cx).engine.cancel_task(id)));
+                let bar = Progress::new(("task", id as usize)).value(share).loading(task.total == 0);
+                line.show(Axis::Vertical, task_line(name, Some(stop), bar, cx))
             })
             .collect()
     }
+
+    /// How far a new version is that the user asked for; one that comes by itself does so quietly.
+    fn render_download(&self, window: &mut Window, cx: &mut Context<Sidebar>) -> Vec<Reveal> {
+        let updates = Updates::of(cx).read(cx);
+        let line = updates.asked.then(|| match &updates.stage {
+            Stage::Loading { version, share } => (tr!("update.loading", version = version), Some(share * 100.)),
+            _ => (tr!("update.looking"), None),
+        });
+        motion::kept("update-task", line.map(|line| ("update-task".into(), line)).into_iter().collect(), window, cx)
+            .into_iter()
+            .map(|line| {
+                let (name, share) = line.thing.clone();
+                let bar = Progress::new("update-progress").value(share.unwrap_or_default()).loading(share.is_none());
+                line.show(Axis::Vertical, task_line(name, None, bar, cx).id("update-task").test_support().role(gpui_kit::Role::Status))
+            })
+            .collect()
+    }
+}
+
+/// Something that goes on by itself: what it is, a way to stop it, and how far it is.
+fn task_line(name: SharedString, stop: Option<Button>, bar: Progress, cx: &App) -> Div {
+    let line = h_flex().gap_1().child(div().flex_1().min_w_0().truncate().child(name)).children(stop);
+    v_flex().mx_3().mb_2().gap_1().text_xs().text_color(cx.theme().muted_foreground).child(line).child(bar)
 }
 
 /// The box of a callout over the footer, with its first line.
@@ -616,6 +628,7 @@ impl Render for Sidebar {
         let callouts = self.render_callouts(window, cx);
         let notes = self.render_notes(window, cx);
         let tasks = self.render_tasks(window, cx);
+        let download = self.render_download(window, cx);
         let rows = self.render_rows(window, cx);
         // Without a row that could show where the keyboard is, the whole list does.
         let none = self.current.as_ref().is_some_and(|current| !matches!(current, Place::Several(_)) && !self.rows.iter().any(|row| row.place() == Some(current)));
@@ -639,6 +652,7 @@ impl Render for Sidebar {
             }))
             .child(div().relative().flex_1().min_h_0().child(rows).child(Scrollbar::vertical(&self.scroll)).children(ring))
             .children(tasks)
+            .children(download)
             .children(callouts)
             .children(notes)
             .children(offline)

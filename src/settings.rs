@@ -324,8 +324,10 @@ pub struct Settings {
     pub contacts: Option<bool>,
     /// The people of a group one writes to see each other's addresses.
     pub open_groups: bool,
-    /// Looks for a new version by itself.
+    /// Looks for a new version by itself, and puts it in place when the app ends.
     pub updates: bool,
+    /// Takes versions meant for trying too.
+    pub betas: bool,
     /// How many seconds a sent message waits, so that it can be taken back.
     pub undo_send: u32,
     /// Answers carry the text they answer.
@@ -428,6 +430,8 @@ impl Default for Settings {
             contacts: None,
             open_groups: true,
             updates: true,
+            // Whoever has a beta wants the next one.
+            betas: crate::update::CURRENT.contains('-'),
             undo_send: 10,
             quote: true,
             quote_selected: true,

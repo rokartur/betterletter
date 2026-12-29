@@ -22,7 +22,7 @@ Removing an account removes its mail and its password from the computer. The mai
 | Whoever hosts a picture in a message | When the picture loads. By itself that happens only for people you know; you can have it always, or only when you ask | Your network address and the time |
 | A page you link to | When you ask for a preview of the link while writing | Your network address and the time |
 | A mailing list | When you click Unsubscribe | What its link contains |
-| GitHub | Once a day, to look for a new version; it can be turned off in the settings | Your network address and the time |
+| GitHub | Once a day, to look for a new version, and when there is one, to download it; it can be turned off in the settings | Your network address and the time |
 
 ## Your contacts
 
