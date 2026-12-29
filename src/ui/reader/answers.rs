@@ -44,7 +44,12 @@ pub enum SaveAs {
 }
 
 impl SaveAs {
-    pub const ALL: [SaveAs; 4] = [SaveAs::Mail, SaveAs::Rich, SaveAs::Plain, SaveAs::Pdf];
+    const ALL: [SaveAs; 4] = [SaveAs::Mail, SaveAs::Rich, SaveAs::Plain, SaveAs::Pdf];
+
+    /// Those that can be made here: only macOS writes rich text.
+    pub fn here() -> impl Iterator<Item = SaveAs> {
+        SaveAs::ALL.into_iter().filter(|kind| cfg!(target_os = "macos") || *kind != SaveAs::Rich)
+    }
 
     pub fn name(self) -> SharedString {
         match self {

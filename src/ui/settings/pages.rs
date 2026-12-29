@@ -145,6 +145,13 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
         Pick::new(Muted::Delete, tr!("settings.muted_delete")),
     ];
     let languages = vec![Pick::new(Language::System, tr!("settings.by_system")), Pick::new(Language::English, "English"), Pick::new(Language::Polish, "Polski")];
+    let mut updates = SettingGroup::new().title(tr!("settings.updates_title")).item(version(cx));
+    // Elsewhere what installed the app brings newer ones too.
+    if cfg!(target_os = "macos") {
+        updates = updates
+            .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note")))
+            .item(switch("betas", tr!("settings.betas"), |settings| settings.betas, |settings, on| settings.betas = on).description(tr!("settings.betas_note")));
+    }
     let page = SettingPage::new(tr!("settings.general"))
         .icon(IconName::Settings)
         .group(SettingGroup::new().item(mailer(mailers, page)).item(pick(
@@ -154,13 +161,7 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
             |settings| settings.language,
             |settings, language| settings.language = language,
         )))
-        .group(
-            SettingGroup::new()
-                .title(tr!("settings.updates_title"))
-                .item(version(cx))
-                .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note")))
-                .item(switch("betas", tr!("settings.betas"), |settings| settings.betas, |settings, on| settings.betas = on).description(tr!("settings.betas_note"))),
-        )
+        .group(updates)
         .group(
             SettingGroup::new()
                 .title(tr!("settings.new_mail"))
@@ -168,7 +169,7 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
                 .item(pick("notify", tr!("settings.notify"), notify, |settings| settings.notify, |settings, notify| settings.notify = notify))
                 .item(sound())
                 .item(switch("sounds", tr!("settings.sounds"), |settings| settings.sounds, |settings, on| settings.sounds = on))
-                .item(pick("badge", tr!("settings.badge"), badge, |settings| settings.badge, |settings, badge| settings.badge = badge))
+                .item(pick("badge", tr!(crate::here_or("settings.badge", "settings.badge_here")), badge, |settings| settings.badge, |settings, badge| settings.badge = badge))
                 .item(pick("muted", tr!("settings.muted"), muted, |settings| settings.engine.muted, |settings, muted| settings.engine.muted = muted).description(tr!("settings.muted_note"))),
         )
         .group(
@@ -245,7 +246,10 @@ pub fn looks() -> SettingPage {
         .group(
             SettingGroup::new()
                 .title(tr!("settings.in_messages"))
-                .item(pick("zoom", tr!("settings.text_size"), sizes(&SIZES), |settings| settings.zoom, |settings, size| settings.zoom = size).description(tr!("settings.text_size_note")))
+                .item(
+                    pick("zoom", tr!("settings.text_size"), sizes(&SIZES), |settings| settings.zoom, |settings, size| settings.zoom = size)
+                        .description(tr!(crate::here_or("settings.text_size_note", "settings.text_size_note_here"))),
+                )
                 .item(font("text-font", tr!("settings.text_font"), |settings| settings.text_font.clone(), |settings, font| settings.text_font = font))
                 .item(font("fixed-font", tr!("settings.fixed_font"), |settings| settings.fixed_font.clone(), |settings, font| settings.fixed_font = font))
                 .item(switch("fixed-plain", tr!("settings.fixed_plain"), |settings| settings.fixed_plain, |settings, on| settings.fixed_plain = on))
@@ -333,19 +337,22 @@ pub fn writing(cx: &App) -> SettingPage {
     from.extend(Post::of(cx).read(cx).accounts.iter().map(|account| Pick::new(Some(account.id), account_name(account))));
     let undo = [0u32, 5, 10, 20, 30, 60].into_iter().map(|seconds| Pick::new(seconds, if seconds == 0 { tr!("settings.undo_off") } else { tr!("settings.undo_seconds", count = seconds) }));
     let pictures = PictureSize::ALL.into_iter().map(|size| Pick::new(size, picture_size_name(size)));
+    let mut first = SettingGroup::new()
+        .title(tr!("settings.new_messages"))
+        .item(pick("format", tr!("settings.format"), format, |settings| settings.plain, |settings, plain| settings.plain = plain))
+        .item(pick("writes-from", tr!("settings.writes_from"), from, |settings| settings.writes_from, |settings, account| settings.writes_from = account));
+    // The words are checked by macOS.
+    if cfg!(target_os = "macos") {
+        first = first.item(pick("spelling", tr!("settings.spelling"), spelling, |settings| settings.spelling, |settings, spelling| settings.spelling = spelling)).item(
+            switch("grammar", tr!("settings.grammar"), |settings| settings.grammar, |settings, on| settings.grammar = on)
+                .description(tr!("settings.grammar_note"))
+                .disabled(cx.global::<Settings>().spelling != Spelling::Typing),
+        );
+    }
     SettingPage::new(tr!("settings.writing"))
         .icon(AppIcon::SquarePen)
         .group(
-            SettingGroup::new()
-                .title(tr!("settings.new_messages"))
-                .item(pick("format", tr!("settings.format"), format, |settings| settings.plain, |settings, plain| settings.plain = plain))
-                .item(pick("writes-from", tr!("settings.writes_from"), from, |settings| settings.writes_from, |settings, account| settings.writes_from = account))
-                .item(pick("spelling", tr!("settings.spelling"), spelling, |settings| settings.spelling, |settings, spelling| settings.spelling = spelling))
-                .item(
-                    switch("grammar", tr!("settings.grammar"), |settings| settings.grammar, |settings, on| settings.grammar = on)
-                        .description(tr!("settings.grammar_note"))
-                        .disabled(cx.global::<Settings>().spelling != Spelling::Typing),
-                )
+            first
                 .item(
                     switch("open-groups", tr!("settings.open_groups"), |settings| settings.open_groups, |settings, on| settings.open_groups = on)
                         .description(tr!("settings.open_groups_note"))
@@ -401,7 +408,7 @@ pub fn privacy(certificates: &Certificates) -> SettingPage {
         addresses("trusted", tr!("settings.trusted"), tr!("settings.trusted_none"), list, move |address, cx| add(&address, cx), remove, window, cx)
     });
     let facts = SettingItem::render(|_, _, cx| div().text_size(TEXT).text_color(cx.theme().muted_foreground).child(tr!("settings.privacy_facts")));
-    SettingPage::new(tr!("settings.privacy"))
+    let page = SettingPage::new(tr!("settings.privacy"))
         .icon(AppIcon::ShieldCheck)
         .group(
             SettingGroup::new()
@@ -409,8 +416,9 @@ pub fn privacy(certificates: &Certificates) -> SettingPage {
                 .item(pick("pictures", tr!("settings.pictures"), pictures, |settings| settings.pictures, |settings, pictures| settings.pictures = pictures).description(tr!("settings.pictures_note"))),
         )
         .group(SettingGroup::new().title(tr!("settings.trusted")).description(tr!("settings.trusted_note")).item(trusted.id("trusted").keywords([tr!("settings.trusted")])))
-        .group(certificates::group(certificates))
-        .group(SettingGroup::new().title(tr!("settings.privacy_title")).item(facts.keywords([tr!("settings.privacy_facts")])))
+        .group(SettingGroup::new().title(tr!("settings.privacy_title")).item(facts.keywords([tr!("settings.privacy_facts")])));
+    // Only the keychain of macOS is asked for certificates.
+    if cfg!(target_os = "macos") { page.group(certificates::group(certificates)) } else { page }
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! System notifications, the app's sounds, and the Dock icon with its count.
+//! System notifications, the app's sounds and the icon in the Dock or the taskbar with its count.
 
 use std::collections::BTreeSet;
 
@@ -7,8 +7,11 @@ use gpui_kit::{App, SharedString, SystemNotification, SystemNotificationAction};
 use crate::settings::Settings;
 
 /// What the sending of a message sounds like, and a failure.
-const SENT: &str = "Submarine";
-const FAILED: &str = "Sosumi";
+const SENT: &str = if cfg!(target_os = "macos") { "Submarine" } else { "complete" };
+const FAILED: &str = if cfg!(target_os = "macos") { "Sosumi" } else { "dialog-error" };
+/// What new mail sounds like until the user picks another, and what a new rule plays.
+pub const ARRIVED: &str = if cfg!(target_os = "macos") { "Pop" } else { "message-new-instant" };
+pub const RULE: &str = if cfg!(target_os = "macos") { "Glass" } else { "message" };
 
 /// Posts `title` and `body`; `tag` comes back with a click on it or on one of `actions`, each an id and its label. A
 /// newer post of the same tag takes the place of an older one.
@@ -33,12 +36,36 @@ pub fn failed(cx: &App) {
 }
 
 /// The names of the sounds of this computer, the user's own too.
+#[cfg(not(target_os = "linux"))]
 pub fn sounds() -> Vec<String> {
     let mut folders = vec![std::path::PathBuf::from("/System/Library/Sounds"), std::path::PathBuf::from("/Library/Sounds")];
     folders.extend(std::env::home_dir().map(|home| home.join("Library/Sounds")));
     let files = folders.iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flatten().flatten().map(|entry| entry.path());
     let sound = |path: &std::path::Path| path.extension().is_some_and(|extension| matches!(extension.to_string_lossy().to_lowercase().as_str(), "aiff" | "aif" | "wav" | "caf" | "m4a" | "mp3"));
     let names: BTreeSet<String> = files.filter(|path| sound(path)).filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())).collect();
+    names.into_iter().collect()
+}
+
+/// The files of the sounds of this computer: the user's own first, and those every desktop has last.
+#[cfg(target_os = "linux")]
+fn sound_files() -> impl Iterator<Item = std::path::PathBuf> {
+    use gtk::glib;
+    let inside = |folder: std::path::PathBuf| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    let folders = std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs()).map(|folder| folder.join("sounds"));
+    folders
+        .flat_map(move |folder| {
+            let mut themes: Vec<_> = inside(folder.clone()).filter(|path| path.is_dir()).collect();
+            themes.sort_by_key(|theme| (theme.ends_with("freedesktop"), theme.clone()));
+            std::iter::once(folder).chain(themes.into_iter().map(|theme| theme.join("stereo")))
+        })
+        .flat_map(inside)
+        .filter(|path| path.extension().is_some_and(|extension| matches!(extension.to_string_lossy().to_lowercase().as_str(), "oga" | "ogg" | "wav" | "flac")))
+}
+
+/// The names of the sounds of this computer, the user's own too. Those for testing loudspeakers are not meant for this.
+#[cfg(target_os = "linux")]
+pub fn sounds() -> Vec<String> {
+    let names: BTreeSet<String> = sound_files().filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())).filter(|name| !name.starts_with("audio-")).collect();
     names.into_iter().collect()
 }
 
@@ -73,8 +100,29 @@ pub fn play(sound: &str) {
 }
 
 /// The driver works behind the user's back and is not to be heard either.
-#[cfg(not(all(target_os = "macos", not(any(test, feature = "driver")))))]
+#[cfg(any(test, feature = "driver", not(any(target_os = "macos", target_os = "linux"))))]
 pub fn play(_: &str) {}
+
+#[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+pub fn play(sound: &str) {
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    /// More at once are only noise.
+    const MOST: usize = 4;
+    static PLAYING: AtomicUsize = AtomicUsize::new(0);
+    if sound.is_empty() || PLAYING.try_update(Relaxed, Relaxed, |playing| (playing < MOST).then_some(playing + 1)).is_err() {
+        return;
+    }
+    let sound = sound.to_string();
+    std::thread::spawn(move || {
+        if let Some(file) = sound_files().find(|path| path.file_stem().is_some_and(|name| name.to_string_lossy() == sound)) {
+            let play = |player: &str| Command::new(player).arg(&file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+            // PipeWire's own player, or the one of PulseAudio.
+            let _ = play("pw-play") || play("paplay");
+        }
+        PLAYING.fetch_sub(1, Relaxed);
+    });
+}
 
 #[cfg(all(target_os = "macos", not(test)))]
 fn application() -> objc2::rc::Retained<objc2_app_kit::NSApplication> {
@@ -88,7 +136,33 @@ pub fn set_badge(count: usize) {
     application().dockTile().setBadgeLabel(label.as_deref());
 }
 
-#[cfg(not(all(target_os = "macos", not(test))))]
+/// The count on the icon in the taskbar, in the words of Unity, which KDE's taskbar and the docks of others know too.
+#[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+pub fn set_badge(count: usize) {
+    use std::collections::HashMap;
+
+    use gtk::gio;
+    use gtk::glib::prelude::*;
+    thread_local! {
+        /// Kept, for the taskbar forgets the count of one that hangs up.
+        static BUS: Option<gio::DBusConnection> = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok().inspect(|bus| {
+            // Else the end of the bus would be the end of the app.
+            bus.set_exit_on_close(false);
+        });
+        static SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    if SHOWN.replace(count) == count {
+        return;
+    }
+    let Some(bus) = BUS.with(Clone::clone) else { return };
+    let what = HashMap::from([("count", (count as i64).to_variant()), ("count-visible", (count > 0).to_variant())]);
+    let news = (format!("application://{}.desktop", crate::APP_ID), what).to_variant();
+    if let Err(error) = bus.emit_signal(None, "/com/rokartur/BetterLetter", "com.canonical.Unity.LauncherEntry", "Update", Some(&news)) {
+        eprintln!("betterletter: {error}");
+    }
+}
+
+#[cfg(any(test, all(feature = "driver", not(target_os = "macos")), not(any(target_os = "macos", target_os = "linux"))))]
 pub fn set_badge(_: usize) {}
 
 /// The look of `LOOKS` the Dock icon has while the app runs. The first is left to the system, which draws the bundle's
@@ -106,11 +180,15 @@ pub fn set_icon(look: &str) {
 #[cfg(not(all(target_os = "macos", not(test))))]
 pub fn set_icon(_: &str) {}
 
-/// Lets the Dock icon jump until the user looks, as a rule asks for.
+/// Lets the icon in the Dock jump, or the one in the taskbar light up, until the user looks, as a rule asks for.
 #[cfg(all(target_os = "macos", not(any(test, feature = "driver"))))]
-pub fn bounce() {
+pub fn bounce(_: &mut App) {
     application().requestUserAttention(objc2_app_kit::NSRequestUserAttentionType::CriticalRequest);
 }
 
 #[cfg(not(all(target_os = "macos", not(any(test, feature = "driver")))))]
-pub fn bounce() {}
+pub fn bounce(cx: &mut App) {
+    if !cfg!(feature = "driver") {
+        crate::windows::in_main(cx, |_, window, _| window.request_attention());
+    }
+}

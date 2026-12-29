@@ -163,7 +163,12 @@ impl Composer {
                     .when(!self.plain.get(), |this| {
                         this.child(round("toggle-looks", AppIcon::Type, tr!("compose.looks"), None).selected(open).on_click(|_, _, cx| settings::change(cx, |settings| settings.looks ^= true)))
                     })
-                    .child(round("emoji", AppIcon::FaceSlightlySmiling, tr!("command.emoji"), Some(&keys::InsertEmoji)).on_click(cx.listener(|this, _, window, cx| this.pick_emoji(window, cx))))
+                    // Only macOS lets an app ask for its panel.
+                    .when(cfg!(target_os = "macos"), |this| {
+                        this.child(
+                            round("emoji", AppIcon::FaceSlightlySmiling, tr!("command.emoji"), Some(&keys::InsertEmoji)).on_click(cx.listener(|this, _, window, cx| this.pick_emoji(window, cx))),
+                        )
+                    })
             })
             .children(more)
             .child(div().flex_1().min_w_0().px_2().truncate().text_xs().text_right().text_color(theme.muted_foreground).children(state))

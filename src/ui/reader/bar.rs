@@ -6,7 +6,7 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -20,7 +20,7 @@ use crate::ui::icons::{AppIcon, filled};
 use crate::ui::mail_list::Asking;
 use crate::ui::mail_list::menu::{flags, reminders};
 use crate::ui::{self, BAR, EmptyState, Submenu as _, Variant, flag_color};
-use crate::{dates, keys, tr};
+use crate::{dates, keys, share, tr};
 
 /// Threads longer than this hide their middle.
 const LONG: usize = 6;
@@ -37,6 +37,18 @@ fn command(id: &'static str, icon: Icon, name: SharedString, action: Box<dyn Act
         .icon(icon)
         .tooltip_with_action(name, &*tip, keys::IN_MAIL)
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+/// What the window's own buttons take of the bar: on Linux always, on macOS only where no other pane is under them.
+fn window_buttons(alone: bool, cx: &App) -> Pixels {
+    if cfg!(target_os = "linux") {
+        let shown = cx.button_layout().map_or(3, |layout| layout.left.iter().chain(&layout.right).flatten().count());
+        TITLE_BAR_HEIGHT * shown as f32
+    } else if alone {
+        px(68.)
+    } else {
+        px(0.)
+    }
 }
 
 impl Reader {
@@ -82,7 +94,7 @@ impl Reader {
         // A click gives the colour used last, the arrow beside it lets the user pick another.
         let reader = cx.weak_entity();
         // In a narrow pane the first of these move into the menu: reminding, muting, moving and junk.
-        let lacking = (BUTTONS + if alone { px(68.) } else { px(0.) } - self.room).max(px(0.));
+        let lacking = (BUTTONS + window_buttons(alone, cx) - self.room).max(px(0.));
         let away = (lacking / BUTTON).ceil() as usize;
         let flag = h_flex()
             .child(
@@ -162,7 +174,7 @@ impl Reader {
                     Anchor::TopRight,
                     move |menu, window, cx| {
                         let item = |name: SharedString, icon: Icon, action: Box<dyn Action>| PopupMenuItem::new(name).icon(ui::in_menu(icon)).action(action);
-                        let mut menu = menu.min_w(px(240.)).max_h(window.viewport_size().height);
+                        let mut menu = menu.min_w(px(240.)).max_h(ui::inside(window).height);
                         if away >= 4 && junk && !opened {
                             menu = menu.item(item(tr!("command.junk"), AppIcon::OctagonAlert.into(), Box::new(keys::Junk)));
                         }
@@ -179,7 +191,8 @@ impl Reader {
                         if !single {
                             return menu;
                         }
-                        menu.item(item(tr!("command.open"), AppIcon::PictureInPicture2.into(), Box::new(keys::OpenInWindow)))
+                        menu = menu
+                            .item(item(tr!("command.open"), AppIcon::PictureInPicture2.into(), Box::new(keys::OpenInWindow)))
                             .item(item(tr!("command.expand_all"), IconName::ChevronsUpDown.into(), Box::new(keys::ExpandAll)))
                             .item(item(tr!("command.collapse_all"), AppIcon::ChevronsDownUp.into(), Box::new(keys::CollapseAll)))
                             .item(item(tr!("command.pictures"), AppIcon::Image.into(), Box::new(keys::ShowPictures)))
@@ -188,9 +201,11 @@ impl Reader {
                             .item(item(tr!("command.forward_file"), AppIcon::Paperclip.into(), Box::new(keys::ForwardAsFile)))
                             .separator()
                             .item(item(tr!("command.save_message"), AppIcon::Download.into(), Box::new(keys::SaveMessage)))
-                            .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)))
-                            .item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)))
-                            .item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
+                            .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)));
+                        if share::HERE {
+                            menu = menu.item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)));
+                        }
+                        menu.item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
                             .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Box::new(keys::ShowOriginal)))
                             .item(item(tr!("command.source"), AppIcon::Code.into(), Box::new(keys::ShowSource)))
                     },

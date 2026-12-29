@@ -1,6 +1,6 @@
 //! What goes along with a message: files, whole messages, and pictures in the text.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use betterletter_core::engine::Engine;
 use betterletter_core::{Attached, AttachmentId, Draft, Error, MessageId, compose, marks};
@@ -326,8 +326,10 @@ impl Composer {
         };
         menu = menu
             .min_w(px(200.))
-            .item(item(tr!("file.open"), IconName::ExternalLink.into(), |composer, at, _, cx| composer.draft.files.get(at).into_iter().for_each(|file| files::open(&file.path, cx))))
-            .item(item(tr!("file.look"), IconName::Eye.into(), Composer::look_at));
+            .item(item(tr!("file.open"), IconName::ExternalLink.into(), |composer, at, _, cx| composer.draft.files.get(at).into_iter().for_each(|file| files::open(&file.path, cx))));
+        if cfg!(target_os = "macos") {
+            menu = menu.item(item(tr!("file.look"), IconName::Eye.into(), Composer::look_at));
+        }
         if can_mark_up(&file.mime) {
             menu = menu.item(item(tr!("file.mark_up"), AppIcon::PenTool.into(), |composer, at, _, cx| composer.mark_up(at, cx)));
         }
@@ -447,18 +449,58 @@ fn shrinks(file: &Attached) -> bool {
     matches!(file.mime.as_str(), "image/jpeg" | "image/png" | "image/heic" | "image/tiff" | "image/webp") && file.size > 60_000 && !is_of_card(file)
 }
 
-/// The picture no longer than `edge` on its longer side, by the converter macOS has. None when it is that small already.
+/// The picture no longer than `edge` on its longer side. None when it is that small already.
 fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
     let folder = std::env::temp_dir().join(format!("betterletter-{}-{:x}", std::process::id(), file.size));
     std::fs::create_dir_all(&folder).ok()?;
     let to = folder.join(&file.name);
-    let done = std::process::Command::new("/usr/bin/sips").arg("-Z").arg(edge.to_string()).arg(&file.path).arg("--out").arg(&to).output();
-    let made = done.is_ok_and(|done| done.status.success()).then(|| engine.attach(&to).ok()).flatten();
+    let made = shrink(&file.path, &to, edge).then(|| engine.attach(&to).ok()).flatten();
     let _ = std::fs::remove_dir_all(&folder);
     made.filter(|made| made.size < file.size).map(|made| Attached { cid: file.cid.clone(), name: file.name.clone(), mime: file.mime.clone(), ..made })
+}
+
+/// By the converter macOS has.
+#[cfg(target_os = "macos")]
+fn shrink(from: &Path, to: &Path, edge: u32) -> bool {
+    std::process::Command::new("/usr/bin/sips").arg("-Z").arg(edge.to_string()).arg(from).arg("--out").arg(to).output().is_ok_and(|done| done.status.success())
+}
+
+/// Other kinds than these three stay as large as they are.
+#[cfg(not(target_os = "macos"))]
+fn shrink(from: &Path, to: &Path, edge: u32) -> bool {
+    use image::codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder};
+    use image::{DynamicImage, ImageDecoder as _, ImageEncoder, ImageFormat, ImageReader, imageops::FilterType};
+    fn write(picture: &DynamicImage, mut encoder: impl ImageEncoder, colors: Option<Vec<u8>>) -> image::ImageResult<()> {
+        if let Some(colors) = colors {
+            // Where they cannot be kept the picture is no worse off than most.
+            let _ = encoder.set_icc_profile(colors);
+        }
+        picture.write_with_encoder(encoder)
+    }
+    let shrink = || -> image::ImageResult<bool> {
+        let reader = ImageReader::open(from)?.with_guessed_format()?;
+        let format = reader.format();
+        let mut decoder = reader.into_decoder()?;
+        let (width, height) = decoder.dimensions();
+        if width.max(height) <= edge {
+            return Ok(false);
+        }
+        let (colors, turned) = (decoder.icc_profile()?, decoder.orientation()?);
+        let mut picture = DynamicImage::from_decoder(decoder)?.resize(edge, edge, FilterType::Lanczos3);
+        picture.apply_orientation(turned);
+        let file = std::io::BufWriter::new(std::fs::File::create(to)?);
+        match format {
+            Some(ImageFormat::Jpeg) => write(&picture, JpegEncoder::new_with_quality(file, 85), colors)?,
+            Some(ImageFormat::Png) => write(&picture, PngEncoder::new(file), colors)?,
+            Some(ImageFormat::WebP) => write(&picture, WebPEncoder::new_lossless(file), colors)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    };
+    shrink().unwrap_or_else(|error| {
+        eprintln!("betterletter: {}: {error}", from.display());
+        false
+    })
 }
 
 #[cfg(test)]
@@ -466,6 +508,21 @@ mod tests {
     use betterletter_core::{Attached, Draft, Quote};
 
     use super::settle;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_large_picture_shrinks_and_a_small_one_stays() {
+        let folder = std::env::temp_dir().join(format!("betterletter-shrink-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["a.jpg", "a.png", "a.webp"] {
+            let (from, to) = (folder.join(name), folder.join(format!("small-{name}")));
+            image::RgbImage::from_fn(400, 200, |x, y| image::Rgb([x as u8, y as u8, 9])).save(&from).unwrap();
+            assert!(!super::shrink(&from, &to, 400), "{name}");
+            assert!(super::shrink(&from, &to, 100), "{name}");
+            assert_eq!(image::image_dimensions(&to).unwrap(), (100, 50), "{name}");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_picture_belongs_to_the_text_only_while_it_stands_there() {

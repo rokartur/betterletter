@@ -242,7 +242,18 @@ const COMPOSER: Option<&str> = Some("!!Composer");
 pub const IN_MAIL: Option<&str> = Some("Mail");
 pub const IN_COMPOSER: Option<&str> = Some("Composer");
 
-pub const COMMANDS: &[Command] = &[
+/// Whether this system can do it: some commands are for a Mac only.
+pub fn is_here(action: &dyn Action) -> bool {
+    let mac_only: [&dyn Action; 11] = [&InsertEmoji, &HideApp, &HideOthers, &ShowAll, &CheckForUpdates, &NewTab, &QuickLook, &ShareConversation, &ToggleSign, &ToggleEncrypt, &AddToContacts];
+    cfg!(target_os = "macos") || mac_only.iter().all(|own| own.name() != action.name())
+}
+
+/// The commands this system can do.
+pub fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().filter(|command| is_here(&*(command.action)()))
+}
+
+const COMMANDS: &[Command] = &[
     Command { title: "command.new_message", keys: &["secondary-n"], context: None, group: Group::Writing, action: || Box::new(NewMessage) },
     Command { title: "command.palette", keys: &["secondary-k", "secondary-shift-p"], context: None, group: Group::General, action: || Box::new(CommandPalette) },
     Command { title: "command.settings", keys: &["secondary-,"], context: None, group: Group::General, action: || Box::new(OpenSettings) },
@@ -309,7 +320,7 @@ pub const COMMANDS: &[Command] = &[
     Command { title: "command.trash", keys: &["backspace", "delete", "secondary-backspace", "shift-3"], context: MAIL, group: Group::Messages, action: || Box::new(Trash) },
     Command { title: "command.junk", keys: &["secondary-shift-j", "shift-1"], context: MAIL, group: Group::Messages, action: || Box::new(Junk) },
     Command { title: "command.move", keys: &["secondary-shift-m", "v"], context: MAIL, group: Group::Messages, action: || Box::new(MoveTo) },
-    Command { title: "command.move_predicted", keys: &["ctrl-cmd-m"], context: MAIL, group: Group::Messages, action: || Box::new(MovePredicted) },
+    Command { title: "command.move_predicted", keys: &["ctrl-cmd-m", "secondary-alt-m"], context: MAIL, group: Group::Messages, action: || Box::new(MovePredicted) },
     Command { title: "command.copy", keys: &["secondary-shift-c"], context: MAIL, group: Group::Messages, action: || Box::new(CopyTo) },
     Command { title: "command.read", keys: &["secondary-shift-u", "u"], context: MAIL, group: Group::Messages, action: || Box::new(ToggleRead) },
     Command { title: "command.flag", keys: &["secondary-shift-l", "s"], context: MAIL, group: Group::Messages, action: || Box::new(ToggleFlag) },
@@ -318,7 +329,7 @@ pub const COMMANDS: &[Command] = &[
     Command { title: "command.vip", keys: &[], context: MAIL, group: Group::Messages, action: || Box::new(ToggleVip) },
     Command { title: "command.block", keys: &[], context: MAIL, group: Group::Messages, action: || Box::new(ToggleBlocked) },
     Command { title: "command.add_contact", keys: &[], context: MAIL, group: Group::Messages, action: || Box::new(AddToContacts) },
-    Command { title: "command.apply_rules", keys: &["ctrl-cmd-l"], context: MAIL, group: Group::Messages, action: || Box::new(ApplyRules) },
+    Command { title: "command.apply_rules", keys: &["ctrl-cmd-l", "secondary-alt-shift-l"], context: MAIL, group: Group::Messages, action: || Box::new(ApplyRules) },
     Command { title: "command.undo", keys: &["secondary-z", "z"], context: MAIL, group: Group::Messages, action: || Box::new(UndoChange) },
     Command { title: "command.redo", keys: &["secondary-shift-z"], context: MAIL, group: Group::Messages, action: || Box::new(RedoChange) },
     Command { title: "command.save_message", keys: &["secondary-shift-s"], context: MAIL, group: Group::Messages, action: || Box::new(SaveMessage) },
@@ -364,7 +375,7 @@ pub const COMMANDS: &[Command] = &[
     Command { title: "command.reply_to", keys: &["secondary-alt-r"], context: COMPOSER, group: Group::Writing, action: || Box::new(ToggleReplyTo) },
     Command { title: "command.sign", keys: &[], context: COMPOSER, group: Group::Writing, action: || Box::new(ToggleSign) },
     Command { title: "command.encrypt", keys: &[], context: COMPOSER, group: Group::Writing, action: || Box::new(ToggleEncrypt) },
-    Command { title: "command.emoji", keys: &["ctrl-cmd-space"], context: COMPOSER, group: Group::Writing, action: || Box::new(InsertEmoji) },
+    Command { title: "command.emoji", keys: &["ctrl-cmd-space", "secondary-alt-e"], context: COMPOSER, group: Group::Writing, action: || Box::new(InsertEmoji) },
     Command { title: "command.pop_out", keys: &["secondary-shift-o"], context: COMPOSER, group: Group::Writing, action: || Box::new(PopOut) },
     Command { title: "command.discard", keys: &["secondary-shift-backspace"], context: COMPOSER, group: Group::Writing, action: || Box::new(DiscardDraft) },
 ];
@@ -380,9 +391,9 @@ pub fn keys<'a>(command: &'a Command, overrides: &'a Overrides) -> Vec<&'a str> 
     }
 }
 
-/// Keys with both ⌃ and ⌘ are Mail's own; elsewhere the second one belongs to the system.
+/// Keys with ⌃ are Mail's own. Elsewhere it is the key every other command has, and ⌘ belongs to the system.
 fn defaults(command: &Command) -> impl Iterator<Item = &'static str> + use<> {
-    command.keys.iter().copied().filter(|key| cfg!(target_os = "macos") || !key.contains("cmd"))
+    command.keys.iter().copied().filter(|key| cfg!(target_os = "macos") || !key.contains("ctrl"))
 }
 
 /// `keybindings.json` under `root`; a broken file is reported and leaves every default in place.
@@ -401,7 +412,7 @@ pub fn bind(overrides: &Overrides, cx: &mut App) {
         eprintln!("betterletter: {FILE}: no command {id}");
     }
     let mut bindings = Vec::new();
-    for command in COMMANDS {
+    for command in commands() {
         // Menus show the key bound last, so the first one goes in at the end.
         for key in keys(command, overrides).into_iter().rev() {
             match binding(key, (command.action)(), command, cx) {
@@ -437,7 +448,7 @@ pub fn write_binding(root: &Path, id: &str, key: Option<&str>, cx: &mut App) -> 
     // An old key that did not parse was never bound, so there is nothing to unbind.
     let unbound: Vec<_> = old.iter().filter_map(|old| binding(old, Box::new(Unbind(id.into())), command, cx).ok()).collect();
     // A new key of the window must not go before one the composer has.
-    let again = COMMANDS.iter().filter(|other| command.context != COMPOSER && other.context == COMPOSER);
+    let again = commands().filter(|other| command.context != COMPOSER && other.context == COMPOSER);
     let bound: Vec<_> =
         [command].into_iter().chain(again).flat_map(|command| keys(command, &overrides).into_iter().rev().filter_map(|key| binding(key, (command.action)(), command, cx).ok())).collect();
     cx.bind_keys(unbound.into_iter().chain(bound).chain([in_find_bar()]));
@@ -449,7 +460,7 @@ pub fn write_binding(root: &Path, id: &str, key: Option<&str>, cx: &mut App) -> 
 pub fn taken(key: &str, id: &str, overrides: &Overrides, cx: &App) -> Option<&'static Command> {
     let writes = |command: &Command| command.context == COMPOSER;
     let own = find(id)?;
-    COMMANDS.iter().find(|other| other.id() != id && writes(other) == writes(own) && keys(other, overrides).iter().any(|taken| same_keys(Some(taken), Some(key), cx)))
+    commands().find(|other| other.id() != id && writes(other) == writes(own) && keys(other, overrides).iter().any(|taken| same_keys(Some(taken), Some(key), cx)))
 }
 
 /// Whether two keys are the same strokes on this platform: the recorder writes `cmd-b` where a default is `secondary-b`.
@@ -480,7 +491,7 @@ pub fn shown(key: &str, cx: &App) -> String {
 }
 
 fn find(id: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|command| command.id() == id)
+    commands().find(|command| command.id() == id)
 }
 
 fn binding(key: &str, action: Box<dyn Action>, command: &Command, cx: &App) -> Result<KeyBinding, String> {
@@ -521,7 +532,7 @@ mod tests {
     fn no_key_runs_two_commands(cx: &mut TestAppContext) {
         let mut taken = std::collections::HashMap::new();
         for command in super::COMMANDS {
-            for key in command.keys {
+            for key in super::defaults(command) {
                 let place = cx.update(|cx| (gpui_kit::Keystroke::parse_with_os(key, cx.platform_info().os).unwrap(), super::context(key, command, cx).unwrap_or("Mail").contains("!Composer") as u8));
                 // The composer has keys of its own, which win over those of the window around it.
                 let of = if command.context == super::COMPOSER { 2 } else { place.1 };

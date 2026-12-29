@@ -17,6 +17,24 @@ pub fn follow_reduced_motion(cx: &mut App) {
         })
         .detach();
     }
+    #[cfg(all(target_os = "linux", not(test)))]
+    if !system_reduces_motion() {
+        use ashpd::desktop::settings::{ReducedMotion, Settings};
+        use futures_lite::StreamExt as _;
+        cx.spawn(async move |cx| {
+            let Ok(settings) = Settings::new().await else { return };
+            let changes = settings.receive_reduced_motion_changed().await;
+            if let Ok(motion) = settings.reduced_motion().await {
+                cx.update(|cx| cx.set_reduce_motion(motion == ReducedMotion::ReducedMotion));
+            }
+            let Ok(changes) = changes else { return };
+            let mut changes = std::pin::pin!(changes);
+            while let Some(motion) = changes.next().await {
+                cx.update(|cx| cx.set_reduce_motion(motion == ReducedMotion::ReducedMotion));
+            }
+        })
+        .detach();
+    }
 }
 
 /// Tests look at what is there in the end, not at how it comes.
@@ -36,7 +54,7 @@ fn system_reduces_motion() -> bool {
 
 #[cfg(not(any(test, target_os = "macos")))]
 fn system_reduces_motion() -> bool {
-    false
+    cfg!(feature = "driver") && std::env::var_os("BETTERLETTER_STILL").is_some()
 }
 
 /// Sends `()` on each change of the accessibility display options, reduced motion among them.

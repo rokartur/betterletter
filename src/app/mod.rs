@@ -67,6 +67,8 @@ pub struct BetterLetter {
     redone: Vec<Undone>,
     /// The commands, or the mailboxes to choose from, over the window.
     palette: Option<(Entity<Palette>, Subscription)>,
+    /// What had the keyboard when the button of the menu was pressed.
+    before_menu: Option<FocusHandle>,
     /// The panel put away last, while it fades.
     leaving: Option<Entity<Palette>>,
     panes: Panes,
@@ -147,6 +149,7 @@ impl BetterLetter {
             undone: Vec::new(),
             redone: Vec::new(),
             palette: None,
+            before_menu: None,
             leaving: None,
             panes: Panes::of(cx.global::<Settings>()),
             saving_panes: None,
@@ -370,7 +373,7 @@ impl BetterLetter {
             let betterletter = cx.weak_entity();
             note = note.id1::<Work>(task.id as usize).action(move |_, _, _| {
                 let (betterletter, made) = (betterletter.clone(), made.clone());
-                let label = if import { tr!("toast.show") } else { tr!("file.reveal") };
+                let label = if import { tr!("toast.show") } else { tr!(crate::here_or("file.reveal", "file.reveal_here")) };
                 ui::button("show-made", Variant::Secondary, label).on_click(move |_, window, cx| {
                     match &made {
                         Made::File(path) => cx.reveal_path(path),
@@ -398,7 +401,7 @@ impl BetterLetter {
         let color = cx.theme().success;
         let note = toast(text, move |_, _| Icon::new(IconName::CircleCheck).size_4().text_color(color).into_any_element()).id::<Saved>().action(move |_, _, _| {
             let first = paths[0].clone();
-            ui::button("reveal", Variant::Secondary, tr!("file.reveal")).on_click(move |_, window, cx| {
+            ui::button("reveal", Variant::Secondary, tr!(crate::here_or("file.reveal", "file.reveal_here"))).on_click(move |_, window, cx| {
                 cx.reveal_path(&first);
                 window.remove_notification::<Saved>(cx);
             })

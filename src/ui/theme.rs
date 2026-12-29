@@ -67,6 +67,17 @@ pub fn renew(cx: &mut App) {
     install_palette(accent::system().unwrap_or(FALLBACK_ACCENT), &fixed, cx);
 }
 
+/// The same, in every window there is.
+pub fn renew_everywhere(cx: &mut App) {
+    // Later: the window the change comes from is still in use.
+    cx.defer(|cx| {
+        renew(cx);
+        for window in cx.windows() {
+            let _ = window.update(cx, |_, window, cx| apply_mode(window, cx));
+        }
+    });
+}
+
 /// Switches to the appearance the settings pick, else to the system's.
 pub fn apply_mode(window: &mut Window, cx: &mut App) {
     match cx.global::<Settings>().appearance {
@@ -74,6 +85,8 @@ pub fn apply_mode(window: &mut Window, cx: &mut App) {
         Appearance::Dark => Theme::change(ThemeMode::Dark, Some(window), cx),
         Appearance::System => Theme::sync_system_appearance(Some(window), cx),
     }
+    #[cfg(target_os = "linux")]
+    crate::webkit::dress(cx);
 }
 
 /// `accent` is `0xRRGGBB`; it replaces every `ACCENT` in the palette, alpha suffixes included. `fixed` is the font for code,

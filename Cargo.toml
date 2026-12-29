@@ -124,6 +124,11 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "settings"] }
+futures-lite = "2"
+gtk = "0.18"
+libc = "0.2.192"
+webkit2gtk = { version = "2.0.2", features = ["v2_38"] }
 
 [dev-dependencies]
 betterletter-core = { path = "core", features = ["fake"] }

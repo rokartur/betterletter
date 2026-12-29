@@ -46,7 +46,7 @@ fn picks(cx: &App) -> Vec<Pick<Location>> {
         picks.extend(inside(Some(account.id), account.id));
         picks.push(Pick::Line);
     }
-    picks.push(Pick::With(Location::HERE, tr!("place.local"), IconName::HardDrive.into()));
+    picks.push(Pick::With(Location::HERE, tr!(crate::here_or("place.local", "place.local_here")), IconName::HardDrive.into()));
     picks.extend(post.local().map(|local| inside(None, local.id)).unwrap_or_default());
     picks
 }

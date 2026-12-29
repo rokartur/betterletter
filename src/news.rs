@@ -22,7 +22,7 @@ pub fn follow(post: &Entity<Post>, cx: &mut App) {
         Event::Asked(_, asked) => {
             asked.sounds.iter().for_each(|sound| notify::play(sound));
             if asked.bounce {
-                notify::bounce();
+                notify::bounce(cx);
             }
             tell(&messages(&post, &asked.notify, cx), cx);
         }

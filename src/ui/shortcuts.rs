@@ -8,7 +8,7 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, IconName, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
-use crate::keys::{COMMANDS, Command, Group, Overrides};
+use crate::keys::{Command, Group, Overrides};
 use crate::post::Post;
 use crate::ui::{self, CONTROL, TEXT, Variant};
 use crate::{keys, tr};
@@ -43,7 +43,7 @@ impl Sheet {
             // Without a search only what has a key belongs on the sheet.
             if wanted.is_empty() { !keys.is_empty() } else { fold(&command.name()).contains(wanted) || shown.contains(wanted) }
         };
-        let rows: Vec<_> = COMMANDS.iter().filter(|command| command.group == group).filter(fits).map(|command| self.render_command(command, cx)).collect();
+        let rows: Vec<_> = keys::commands().filter(|command| command.group == group).filter(fits).map(|command| self.render_command(command, cx)).collect();
         (!rows.is_empty()).then(|| v_flex().gap_1().child(div().pb_1().text_xs().font_medium().text_color(cx.theme().muted_foreground).child(group.name())).children(rows))
     }
 }

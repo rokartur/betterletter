@@ -109,7 +109,9 @@ impl Focusable for AccountForm {
 fn own_name() -> String {
     #[cfg(target_os = "macos")]
     let name = objc2_foundation::NSFullUserName().to_string();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    let name = Some(gtk::glib::real_name().to_string_lossy().into_owned()).filter(|name| name != "Unknown").unwrap_or_default();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let name = String::new();
     name.trim().to_string()
 }

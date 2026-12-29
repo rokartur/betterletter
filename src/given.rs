@@ -31,8 +31,21 @@ fn file(word: &str) -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-/// Opens what came together: the files of one drop on the icon are for one message.
+/// The same word for a process in another folder; nothing when it is nothing to open.
+#[cfg(target_os = "linux")]
+pub fn anywhere(word: &str) -> Option<String> {
+    if is_link(word) {
+        return Some(word.to_string());
+    }
+    std::path::absolute(file(word)?).ok()?.into_os_string().into_string().ok()
+}
+
+/// Opens what came together: the files of one drop on the icon are for one message. Nothing at all is someone who started
+/// the app again to see it.
 pub fn open(given: Vec<String>, cx: &mut App) {
+    if given.is_empty() {
+        return windows::with_main(cx, |_, _, _| {});
+    }
     let (mut messages, mut mailboxes, mut others) = (Vec::new(), Vec::new(), Vec::new());
     for word in given {
         if is_link(&word) {

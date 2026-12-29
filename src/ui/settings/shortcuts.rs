@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::SettingsWindow;
-use crate::keys::{self, COMMANDS, Command, Group, Overrides};
+use crate::keys::{self, Command, Group, Overrides};
 use crate::tr;
 use crate::ui::icons::AppIcon;
 use crate::ui::{self, Variant};
@@ -43,7 +43,7 @@ fn item(command: &'static Command, overrides: &Overrides, recording: Option<&'st
 
 pub fn page(overrides: &Overrides, recording: Option<&'static str>, page: &WeakEntity<SettingsWindow>, cx: &App) -> SettingPage {
     let groups = Group::ALL.map(|group| {
-        let items = COMMANDS.iter().filter(|command| command.group == group).map(|command| item(command, overrides, recording, page, cx));
+        let items = keys::commands().filter(|command| command.group == group).map(|command| item(command, overrides, recording, page, cx));
         SettingGroup::new().title(group.name()).items(items.collect::<Vec<_>>())
     });
     SettingPage::new(tr!("settings.shortcuts")).icon(AppIcon::Keyboard).description(tr!("settings.shortcuts_note")).groups(groups)

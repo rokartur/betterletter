@@ -28,6 +28,11 @@ struct Original {
 /// `pictures` lets those from the network come at once.
 pub fn open(engine: Engine, message: MessageId, subject: String, pictures: bool, cx: &mut App) {
     let title: SharedString = if subject.is_empty() { tr!("list.no_subject") } else { subject.into() };
+    // No web view goes into a window of Wayland, so there it has a window of GTK's.
+    #[cfg(target_os = "linux")]
+    if !cfg!(any(test, feature = "driver")) {
+        return crate::webkit::show(engine, message, title.to_string(), pictures, cx);
+    }
     let build = {
         let title = title.clone();
         move |window: &mut Window, cx: &mut App| {
@@ -94,7 +99,8 @@ impl Original {
     }
 }
 
-fn follow(address: &str, cx: &mut App) {
+/// Opens what a link in a message leads to.
+pub fn follow(address: &str, cx: &mut App) {
     if address.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
         let address = address.to_string();
         windows::with_main(cx, move |app, window, cx| app.open_link(&address, window, cx));

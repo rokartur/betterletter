@@ -14,6 +14,8 @@ mod downloads;
 mod errors;
 mod files;
 mod given;
+#[cfg(target_os = "linux")]
+mod instance;
 mod keys;
 mod mailer;
 mod menus;
@@ -31,6 +33,8 @@ mod spelling;
 mod trial;
 mod ui;
 mod update;
+#[cfg(target_os = "linux")]
+mod webkit;
 mod windows;
 
 use std::path::{Path, PathBuf};
@@ -54,6 +58,11 @@ macro_rules! tr {
 }
 pub(crate) use tr;
 
+/// The key of a text that speaks of something only a Mac has, or of the one that stands for it elsewhere.
+const fn here_or(mac: &'static str, here: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") { mac } else { here }
+}
+
 pub(crate) const APP_ID: &str = "com.rokartur.BetterLetter";
 
 /// The folder of the mail and the settings; `BETTERLETTER_HOME` names another one, to try things in.
@@ -69,6 +78,14 @@ fn home() -> PathBuf {
     } else {
         std::env::var_os("XDG_DATA_HOME").map_or_else(|| user.join(".local/share"), PathBuf::from).join("betterletter")
     }
+}
+
+/// Makes the folder, for nobody else on this computer to look into.
+fn make_home(home: &Path) -> std::io::Result<()> {
+    let mut folder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+    folder.recursive(true).create(home)
 }
 
 fn say_and_leave(problem: impl std::fmt::Display) -> ! {
@@ -103,11 +120,15 @@ fn main() {
     rust_i18n::set_locale(settings.language.code());
     dates::follow_system();
     // Two of them on the same mail would send everything twice. The lock goes with the process.
-    let lock = std::fs::create_dir_all(&home).and_then(|()| std::fs::File::create(home.join("lock")));
+    let lock = make_home(&home).and_then(|()| std::fs::File::create(home.join("lock")));
     let lock = lock.unwrap_or_else(|error| say_and_leave(errors::explain(&Error::file(&home, error))));
     if matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
         #[cfg(target_os = "macos")]
         if native::show_running(APP_ID) {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if instance::hand_over(&home, &std::env::args().skip(1).filter_map(|word| given::anywhere(&word)).collect::<Vec<_>>()) {
             return;
         }
         say_and_leave(t!("start.running"));
@@ -115,7 +136,14 @@ fn main() {
     let (engine, news) = start_engine(&home, &settings).unwrap_or_else(|error| say_and_leave(errors::explain(&error)));
 
     let (hand, handed) = async_channel::unbounded();
-    let _ = hand.try_send(std::env::args().skip(1).filter(|word| given::is_given(word)).collect());
+    let given: Vec<String> = std::env::args().skip(1).filter(|word| given::is_given(word)).collect();
+    if !given.is_empty() {
+        let _ = hand.try_send(given);
+    }
+    #[cfg(target_os = "linux")]
+    if let Err(error) = instance::listen(&home, hand.clone()) {
+        eprintln!("betterletter: {}: {error}", home.display());
+    }
     let app = gpui_kit::application().with_assets(ui::icons::Icons);
     // Registered before run: what launches the app arrives before its window exists and waits in the channel.
     app.on_open_urls(move |urls| _ = hand.try_send(urls));
@@ -129,6 +157,9 @@ fn main() {
         set_up(engine, news, home, settings, cx);
         if !cfg!(target_os = "macos") {
             cx.on_window_closed(|cx, _| {
+                #[cfg(target_os = "linux")]
+                webkit::quit_if_done(cx);
+                #[cfg(not(target_os = "linux"))]
                 if cx.windows().is_empty() {
                     cx.quit();
                 }
@@ -163,6 +194,8 @@ fn set_up(engine: Engine, news: async_channel::Receiver<Event>, home: PathBuf, s
     cx.set_global(settings);
     windows::install(cx);
     a11y::follow_reduced_motion(cx);
+    #[cfg(all(target_os = "linux", not(test)))]
+    accent::follow(cx);
     ui::theme::load_fonts(cx);
     keys::bind(&keys::read(&home), cx);
     pictures::Pictures::install(&home, cx);
@@ -221,7 +254,7 @@ fn app_actions(cx: &mut App) {
     cx.on_action(|_: &keys::HideApp, cx| cx.hide());
     cx.on_action(|_: &keys::HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &keys::ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &keys::About, _| menus::about());
+    cx.on_action(|_: &keys::About, cx| menus::about(cx));
     cx.on_action(|_: &keys::OpenSettings, cx| ui::settings::open(ui::settings::Page::General, cx));
     cx.on_action(|_: &keys::AddAccount, cx| ui::accounts::add(cx));
     cx.on_action(|_: &keys::ShowActivity, cx| ui::activity::open(cx));

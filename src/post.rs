@@ -489,7 +489,7 @@ pub fn folder_name(folder: &Folder) -> String {
 
 /// What an account is called; the one of the mailboxes on this computer has no address to show.
 pub fn account_name(account: &Account) -> String {
-    if account.is_local() { t!("place.local").to_string() } else { account.title().to_string() }
+    if account.is_local() { t!(crate::here_or("place.local", "place.local_here")).to_string() } else { account.title().to_string() }
 }
 
 pub fn category_name(category: Option<Category>) -> String {

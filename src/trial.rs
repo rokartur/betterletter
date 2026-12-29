@@ -38,6 +38,18 @@ struct Trial {
     _language: MutexGuard<'static, ()>,
 }
 
+/// The key of this system that does what `key` does on a Mac.
+fn native(key: &str) -> String {
+    match key {
+        _ if cfg!(target_os = "macos") => key.to_string(),
+        "cmd-left" => "home".to_string(),
+        "cmd-down" => "ctrl-end".to_string(),
+        "ctrl-shift-m" => "m".to_string(),
+        "ctrl-cmd-a" => "e".to_string(),
+        _ => key.replace("cmd-", "ctrl-"),
+    }
+}
+
 impl Trial {
     /// The app as somebody new finds it, but for what `change` does to the settings, once the inbox is there.
     fn start(name: &str, cx: &TestAppContext, change: impl FnOnce(&mut Settings)) -> Trial {
@@ -148,7 +160,7 @@ impl Trial {
     }
 
     fn press(&mut self, key: &str) {
-        self.within(|window, cx| window.press(key, cx));
+        self.within(|window, cx| window.press(&native(key), cx));
         self.step();
     }
 
@@ -203,7 +215,7 @@ impl Trial {
             window.pointer_move(at, None, cx);
             window.pointer_down(at, MouseButton::Left, cx);
             window.pointer_up(at, MouseButton::Left, cx);
-            window.press("cmd-a", cx);
+            window.press(&native("cmd-a"), cx);
             window.input(words, cx);
         });
         self.step();
@@ -694,8 +706,8 @@ fn a_message_can_be_taken_back_and_leaves_once(cx: &mut TestAppContext) {
     app.until("the answer to come back", |app| app.text(TEXT).is_some_and(|text| text.starts_with("Pierwsza wersja")));
     assert!(app.sent().is_empty());
     app.within(|window, cx| {
-        window.press("cmd-enter", cx);
-        window.press("cmd-enter", cx);
+        window.press(&native("cmd-enter"), cx);
+        window.press(&native("cmd-enter"), cx);
     });
     app.until("the message to leave", |app| !app.sent().is_empty());
     app.until("its copy", |app| app.found(Role::Sent, "Strona pracowni").is_some());

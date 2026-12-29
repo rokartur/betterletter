@@ -99,6 +99,10 @@ fn system() -> String {
     {
         return format!("macOS {}", String::from_utf8_lossy(&output.stdout).trim());
     }
+    #[cfg(target_os = "linux")]
+    if let Some(name) = gtk::glib::os_info("PRETTY_NAME") {
+        return name.into();
+    }
     std::env::consts::OS.into()
 }
 

@@ -47,7 +47,33 @@ pub fn follow_system() {
     WEEK.store(NSCalendar::currentCalendar().firstWeekday() as i8 - 1, Relaxed);
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub fn follow_system() {
+    /// `_NL_TIME_FIRST_WEEKDAY` of glibc, which libc does not name: a byte, 1 for Sunday.
+    const FIRST_WEEKDAY: libc::nl_item = 0x20068;
+    // One of its own: what the C libraries in this process write is not to change.
+    let locale = unsafe { libc::newlocale(libc::LC_TIME_MASK, c"".as_ptr(), std::ptr::null_mut()) };
+    if locale.is_null() {
+        return;
+    }
+    let form = |item| unsafe { std::ffi::CStr::from_ptr(libc::nl_langinfo_l(item, locale)) }.to_string_lossy().into_owned();
+    let (day_first, whole_day) = habits(&form(libc::D_FMT), &form(libc::T_FMT));
+    let week = unsafe { *libc::nl_langinfo_l(FIRST_WEEKDAY, locale).cast::<i8>() };
+    unsafe { libc::freelocale(locale) };
+    DAY_FIRST.store(day_first, Relaxed);
+    WHOLE_DAY.store(whole_day, Relaxed);
+    WEEK.store(week - 1, Relaxed);
+}
+
+/// Whether the day comes before the month and hours go to 24, by the forms C has for a date and a time.
+#[cfg(target_os = "linux")]
+fn habits(date: &str, time: &str) -> (bool, bool) {
+    let at = |parts: &[&str]| parts.iter().filter_map(|part| date.find(part)).min().unwrap_or(usize::MAX);
+    let day_first = at(&["%d", "%e", "%-d"]) < at(&["%m", "%-m", "%b", "%B", "%D"]);
+    (day_first, !["%r", "%I", "%-I", "%l"].iter().any(|part| time.contains(part)))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn follow_system() {}
 
 fn polish() -> bool {
@@ -332,6 +358,16 @@ mod tests {
     }
 
     // One test, because the language is one for the whole process.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_habits_of_a_country_are_read_from_its_forms() {
+        use super::habits;
+        assert_eq!(habits("%m/%d/%Y", "%r"), (false, false));
+        assert_eq!(habits("%d.%m.%Y", "%T"), (true, true));
+        assert_eq!(habits("%Y-%m-%d", "%H:%M:%S"), (false, true));
+        assert_eq!(habits("%-d.%-m.%Y", "%I:%M:%S %p"), (true, false));
+    }
+
     #[test]
     fn dates_read_as_people_write_them() {
         let _language = crate::tests::language("en");

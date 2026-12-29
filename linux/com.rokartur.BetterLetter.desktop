@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=BetterLetter
+GenericName=Mail Client
+GenericName[pl]=Klient poczty
+Comment=Read and write mail from any address
+Comment[pl]=Czytaj i pisz pocztę z dowolnego adresu
+Exec=betterletter %U
+Icon=com.rokartur.BetterLetter
+Terminal=false
+Categories=Network;Email;
+Keywords=mail;email;inbox;imap;
+Keywords[pl]=poczta;e-mail;mail;skrzynka;imap;
+MimeType=x-scheme-handler/mailto;message/rfc822;application/mbox;
+StartupNotify=true
+StartupWMClass=com.rokartur.BetterLetter
+X-GNOME-UsesNotifications=true

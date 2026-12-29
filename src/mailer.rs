@@ -1,4 +1,4 @@
-//! Which app opens the mail links of this computer: what macOS calls the default email app.
+//! Which app opens the mail links of this computer: the default email app of the system.
 
 use std::path::{Path, PathBuf};
 
@@ -33,12 +33,25 @@ pub fn known() -> Mailers {
     Mailers { chosen, all }
 }
 
-#[cfg(not(all(target_os = "macos", not(test))))]
+#[cfg(all(target_os = "linux", not(test)))]
+const LINKS: &str = "x-scheme-handler/mailto";
+
+#[cfg(all(target_os = "linux", not(test)))]
+pub fn known() -> Mailers {
+    use crate::files::program;
+    use gtk::gio::AppInfo;
+    let chosen = AppInfo::default_for_type(LINKS, false).as_ref().and_then(program).map(|program| program.path);
+    let mut all: Vec<Program> = AppInfo::all_for_type(LINKS).iter().filter_map(program).collect();
+    all.sort_by_key(|program| program.name.to_lowercase());
+    Mailers { chosen, all }
+}
+
+#[cfg(any(test, not(any(target_os = "macos", target_os = "linux"))))]
 pub fn known() -> Mailers {
     Mailers::default()
 }
 
-/// Asks the system to open mail links with the app at `path`; it asks the user in turn and tells `done` when that is over.
+/// Asks the system to open mail links with the app at `path`; macOS asks the user in turn. It tells `done` when that is over.
 #[cfg(all(target_os = "macos", not(test)))]
 pub fn choose(path: &Path, done: impl Fn() + 'static) {
     use objc2_app_kit::NSWorkspace;
@@ -48,5 +61,15 @@ pub fn choose(path: &Path, done: impl Fn() + 'static) {
     NSWorkspace::sharedWorkspace().setDefaultApplicationAtURL_toOpenURLsWithScheme_completionHandler(&url, &NSString::from_str("mailto"), Some(&done));
 }
 
-#[cfg(not(all(target_os = "macos", not(test))))]
+#[cfg(all(target_os = "linux", not(test)))]
+pub fn choose(path: &Path, done: impl Fn() + 'static) {
+    use gtk::gio::{DesktopAppInfo, prelude::*};
+    let chosen = DesktopAppInfo::from_filename(path).map(|own| own.set_as_default_for_type(LINKS));
+    if let Some(Err(error)) = chosen {
+        eprintln!("betterletter: {error}");
+    }
+    done();
+}
+
+#[cfg(any(test, not(any(target_os = "macos", target_os = "linux"))))]
 pub fn choose(_: &Path, _: impl Fn() + 'static) {}
