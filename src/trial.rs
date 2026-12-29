@@ -592,6 +592,28 @@ fn a_downloaded_version_says_what_is_new_in_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_account_gets_a_description_from_its_menu(cx: &mut TestAppContext) {
+    let mut app = Trial::start("describe", cx, |_| {});
+    let account = app.engine().store().accounts().unwrap().into_iter().next().unwrap();
+    // Its inbox has the same name, higher up.
+    let at = app.within(|window, _| {
+        let rows = window.find_all_by_role(Purpose::TreeItem).into_iter().filter(|row| row.visible() && row.label().is_some_and(|label| label == account.title()));
+        rows.map(|row| row.bounds().center()).max_by(|one, other| f32::from(one.y).total_cmp(&other.y.into())).unwrap()
+    });
+    app.within(|window, cx| {
+        window.pointer_move(at, None, cx);
+        window.pointer_down(at, MouseButton::Right, cx);
+        window.pointer_up(at, MouseButton::Right, cx);
+    });
+    app.click_named("Change description…", 0);
+    app.fill("Description", 0, "Praca");
+    app.click_named("Save", 0);
+    app.until("the new name", |app| app.has("Praca"));
+    let kept = app.engine().store().accounts().unwrap().into_iter().find(|own| own.id == account.id).unwrap();
+    assert_eq!((kept.label.as_str(), kept.email), ("Praca", account.email));
+}
+
+#[gpui_kit::test]
 fn plain_text_has_signs_in_place_of_looks_and_gets_them_back(cx: &mut TestAppContext) {
     let mut app = blank("plain", cx);
     app.write("**gruby** tekst");

@@ -293,7 +293,10 @@ pub fn one(account: &Account, cx: &App) -> SettingPage {
             SettingGroup::new()
                 .item(whether)
                 .item(status(account, cx))
-                .item(text("label", id, tr!("settings.account_label"), account.email.clone().into(), |account| account.label.clone(), |account, label| account.label = label))
+                .item(
+                    text("label", id, tr!("settings.account_label"), account.email.clone().into(), |account| account.label.clone(), |account, label| account.label = label)
+                        .description(tr!("settings.account_label_note")),
+                )
                 .item(text("name", id, tr!("account.name"), tr!("account.name_hint"), |account| account.name.clone(), |account, name| account.name = name).description(tr!("settings.name_note"))),
         )
         .group(SettingGroup::new().title(tr!("settings.aliases")).description(tr!("settings.aliases_note")).item(aliases(account)))

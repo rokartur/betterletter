@@ -173,6 +173,7 @@ pub fn account(sidebar: &Entity<Sidebar>, menu: PopupMenu, row: &Row, id: Accoun
         .item(item(sidebar, tr!("command.check_mail"), IconName::RefreshCw, move |_, _, cx| check_mail(Some(id), cx)).action(Box::new(keys::CheckMail)))
         .item(item(sidebar, tr!("sidebar.new_folder"), AppIcon::FolderPlus, move |_, window, cx| new_folder::open(inside, window, cx)))
         .separator()
+        .item(item(sidebar, tr!("sidebar.describe"), AppIcon::Pencil, move |_, window, cx| describe(id, window, cx)))
         .item(item(sidebar, tr!("sidebar.account_info"), IconName::Info, move |_, _, cx| cx.emit(SidebarEvent::Info(id))))
         .item(item(sidebar, tr!("sidebar.account_settings"), IconName::Settings, move |_, _, cx| cx.emit(SidebarEvent::Account(id))))
         .separator();
@@ -264,6 +265,16 @@ impl Sidebar {
 fn name_folder(folder: &Folder, window: &mut Window, cx: &mut Context<Sidebar>) {
     let id = folder.id;
     ui::ask_name(tr!("sidebar.rename_title"), tr!("sidebar.folder_name"), &folder.name, tr!("sidebar.rename_ok"), window, cx, move |name, cx| Post::of(cx).read(cx).engine.rename_folder(id, &name));
+}
+
+/// What the user calls the account, instead of its address.
+fn describe(id: AccountId, window: &mut Window, cx: &mut Context<Sidebar>) {
+    let Some(now) = Post::of(cx).read(cx).account(id).map(|account| account.title().to_string()) else { return };
+    ui::ask_name(tr!("sidebar.describe_title"), tr!("settings.account_label"), &now, tr!("dialog.save"), window, cx, move |label, cx| {
+        let post = Post::of(cx).read(cx);
+        let Some(account) = post.account(id).cloned() else { return Ok(()) };
+        post.engine.update_account(&Account { label, ..account }, None)
+    });
 }
 
 /// What the user calls the mail with a flag of this colour.
