@@ -11,7 +11,7 @@ use betterletter_core::{Conversation, Listing, Place, Role, marks};
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, ClipboardItem, ElementId, Entity, ExternalPaths, FileDropEvent, Image, ImageFormat, MouseButton, Pixels, PlatformInput, Point, Role as Purpose,
-    SystemNotificationResponse, TestAppContext, Window, point, px, size,
+    ScrollDelta, ScrollEvent, SystemNotificationResponse, TestAppContext, Window, point, px, size,
 };
 
 use crate::crash::Crash;
@@ -806,6 +806,29 @@ fn a_message_sealed_for_a_lost_key_says_why_it_stays_closed(cx: &mut TestAppCont
     app.press("r");
     app.until("the answer", |app| app.writes_in(TEXT));
     assert!(!app.has("Show the quoted text"));
+}
+
+#[gpui_kit::test]
+fn a_long_list_goes_on_below_its_first_page(cx: &mut TestAppContext) {
+    let mut app = Trial::start("long", cx, |_| {});
+    for nth in 0..450 {
+        let raw = format!("From: Ewa <ewa@example.org>\r\nTo: Anna Nowak <anna@nowak.example>\r\nSubject: Ulotka {nth:03}\r\nMessage-ID: <ulotka-{nth}@try.example>\r\n\r\nTekst.\r\n");
+        app.servers[OWN].state().deliver("Trash", &["\\Seen"], betterletter_core::oauth::now() - 60 * nth, raw);
+    }
+    let trash = app.row("Trash").center();
+    app.within(|window, cx| {
+        window.pointer_move(trash, None, cx);
+        window.pointer_down(trash, MouseButton::Left, cx);
+        window.pointer_up(trash, MouseButton::Left, cx);
+    });
+    let position = app.line("Ulotka 002").center();
+    app.until("the last message", |app| {
+        app.within(|window, cx| {
+            let delta = ScrollDelta::Pixels(point(px(0.), px(-3000.)));
+            window.dispatch_event(PlatformInput::Scroll(ScrollEvent { position, delta, ..ScrollEvent::default() }), cx);
+        });
+        app.within(|window, _| line(window, "Ulotka 449").is_some())
+    });
 }
 
 #[gpui_kit::test]

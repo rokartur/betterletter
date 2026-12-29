@@ -407,8 +407,8 @@ impl ListDelegate for Rows {
 
     fn load_more(&mut self, window: &mut Window, cx: &mut Context<ListState<Rows>>) {
         let list = self.list.clone();
-        // The list asks while it draws, so the answer waits until it is done.
-        cx.defer_in(window, move |_, window, cx| {
+        // `cx.defer_in` would hold the `ListState`, which `MailList::reload` reads.
+        window.defer(cx, move |window, cx| {
             let _ = list.update(cx, |list, cx| list.load_more(window, cx));
         });
     }
