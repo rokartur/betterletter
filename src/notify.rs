@@ -1,4 +1,4 @@
-//! System notifications, the app's sounds and the count on the Dock icon.
+//! System notifications, the app's sounds, and the Dock icon with its count.
 
 use std::collections::BTreeSet;
 
@@ -90,6 +90,21 @@ pub fn set_badge(count: usize) {
 
 #[cfg(not(all(target_os = "macos", not(test))))]
 pub fn set_badge(_: usize) {}
+
+/// The look of `LOOKS` the Dock icon has while the app runs. The first is left to the system, which draws the bundle's
+/// icon with glass, and dark or tinted when the user has icons that way.
+#[cfg(all(target_os = "macos", not(test)))]
+pub fn set_icon(look: &str) {
+    use objc2::AnyThread as _;
+    use objc2_app_kit::NSImage;
+    let picture = crate::ui::icons::LOOKS.iter().skip(1).find(|(own, _)| *own == look);
+    let picture = picture.and_then(|(_, picture)| NSImage::initWithData(NSImage::alloc(), &objc2_foundation::NSData::with_bytes(picture)));
+    // SAFETY: AppKit takes None: the property is null_resettable.
+    unsafe { application().setApplicationIconImage(picture.as_deref()) };
+}
+
+#[cfg(not(all(target_os = "macos", not(test))))]
+pub fn set_icon(_: &str) {}
 
 /// Lets the Dock icon jump until the user looks, as a rule asks for.
 #[cfg(all(target_os = "macos", not(any(test, feature = "driver"))))]

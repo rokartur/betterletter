@@ -1,80 +1,18 @@
 {
   "fill": {
-    "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+    "linear-gradient": [
+      "srgb:0.18039,0.18039,0.21961,1.00000",
+      "srgb:0.06275,0.06275,0.07843,1.00000"
+    ]
   },
   "groups": [
     {
       "layers": [
         {
           "glass": true,
-          "name": "flap",
-          "image-name-specializations": [
-            {
-              "value": "flap.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "flap-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "flap-dark.svg"
-            }
-          ]
-        },
-        {
-          "glass": true,
-          "name": "right",
-          "opacity": 0.75,
-          "image-name-specializations": [
-            {
-              "value": "right.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "right-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "right-dark.svg"
-            }
-          ]
-        },
-        {
-          "glass": true,
-          "name": "bottom",
-          "opacity": 0.5,
-          "image-name-specializations": [
-            {
-              "value": "bottom.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "bottom-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "bottom-dark.svg"
-            }
-          ]
-        },
-        {
-          "glass": true,
-          "name": "left",
-          "opacity": 0.25,
-          "image-name-specializations": [
-            {
-              "value": "left.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "left-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "left-dark.svg"
-            }
-          ]
+          "name": "pocket",
+          "image-name": "pocket.svg",
+          "opacity": 0.34
         }
       ],
       "shadow": {
@@ -83,19 +21,77 @@
       },
       "translucency": {
         "enabled": true,
-        "value": 0.4
-      }
+        "value": 0.6
+      },
+      "blur-material": 1
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "name": "middle",
+          "image-name-specializations": [
+            {
+              "value": "middle.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "middle-tinted.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      },
+      "blur-material": 0.5
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "name": "left",
+          "image-name-specializations": [
+            {
+              "value": "left.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "left-tinted.svg"
+            }
+          ]
+        },
+        {
+          "glass": true,
+          "name": "right",
+          "image-name-specializations": [
+            {
+              "value": "right.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "right-tinted.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      },
+      "blur-material": 0.5
     }
   ],
   "supported-platforms": {
     "squares": "shared"
-  },
-  "fill-specializations": [
-    {
-      "appearance": "dark",
-      "value": {
-        "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
-      }
-    }
-  ]
+  }
 }
