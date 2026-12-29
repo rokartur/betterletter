@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use betterletter_core::engine::Options;
+use betterletter_core::{Category, Color, Place, Sort, oauth};
 use gpui_kit::{App, Global};
-use poczta_core::engine::Options;
-use poczta_core::{Category, Color, Place, Sort, oauth};
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
@@ -324,6 +324,8 @@ pub struct Settings {
     pub contacts: Option<bool>,
     /// The people of a group one writes to see each other's addresses.
     pub open_groups: bool,
+    /// Looks for a new version by itself.
+    pub updates: bool,
     /// How many seconds a sent message waits, so that it can be taken back.
     pub undo_send: u32,
     /// Answers carry the text they answer.
@@ -425,6 +427,7 @@ impl Default for Settings {
             own_domains: Vec::new(),
             contacts: None,
             open_groups: true,
+            updates: true,
             undo_send: 10,
             quote: true,
             quote_selected: true,
@@ -464,7 +467,7 @@ impl Settings {
     pub fn read(home: &Path) -> Settings {
         let file = home.join(FILE);
         let settings = read_json(&file).unwrap_or_else(|error| {
-            eprintln!("poczta: {error}");
+            eprintln!("betterletter: {error}");
             // The next change writes the file anew; what a slip of the hand broke in it stays to be read.
             let _ = std::fs::copy(&file, file.with_extension("json.broken"));
             None
@@ -540,14 +543,14 @@ impl Settings {
     }
 
     /// The client IDs to sign in with: the user's own, else those the app was built with.
-    pub fn apps(&self) -> poczta_core::engine::Apps {
+    pub fn apps(&self) -> betterletter_core::engine::Apps {
         let own = |app: &oauth::App, id: Option<&str>, secret: Option<&str>| match app.id.trim() {
             "" => id.filter(|id| !id.is_empty()).map(|id| oauth::App { id: id.into(), secret: secret.unwrap_or_default().into() }),
             id => Some(oauth::App { id: id.into(), secret: app.secret.trim().into() }),
         };
-        poczta_core::engine::Apps {
-            google: own(&self.google, option_env!("POCZTA_GOOGLE_CLIENT_ID"), option_env!("POCZTA_GOOGLE_CLIENT_SECRET")),
-            microsoft: own(&self.microsoft, option_env!("POCZTA_MICROSOFT_CLIENT_ID"), None),
+        betterletter_core::engine::Apps {
+            google: own(&self.google, option_env!("BETTERLETTER_GOOGLE_CLIENT_ID"), option_env!("BETTERLETTER_GOOGLE_CLIENT_SECRET")),
+            microsoft: own(&self.microsoft, option_env!("BETTERLETTER_MICROSOFT_CLIENT_ID"), None),
         }
     }
 }
@@ -574,7 +577,7 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     if !settings.home.as_os_str().is_empty()
         && let Err(error) = write_json(&path, &settings)
     {
-        eprintln!("poczta: {error}");
+        eprintln!("betterletter: {error}");
     }
     let looks = settings.appearance != old.appearance || settings.fixed_font != old.fixed_font;
     if settings.icon != old.icon {
@@ -625,7 +628,7 @@ fn system_language() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Place, Role, Sort};
+    use betterletter_core::{Place, Role, Sort};
 
     use super::{Appearance, Column, Settings, read_json, write_json};
 
@@ -637,7 +640,7 @@ mod tests {
 
     #[test]
     fn what_is_written_is_read_back() {
-        let path = std::env::temp_dir().join(format!("poczta-settings-{}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!("betterletter-settings-{}.json", std::process::id()));
         assert_eq!(read_json::<Settings>(&path), Ok(None));
         write_json(&path, &Settings { undo_send: 30, ..Settings::default() }).unwrap();
         assert_eq!(read_json::<Settings>(&path).unwrap().unwrap().undo_send, 30);

@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
 
+use betterletter_core::marks::{self, Text};
 use gpui_kit::base::input::{InputBaseState, InputModeKind};
 use gpui_kit::{App, Entity, Global, SharedString};
-use poczta_core::marks;
 
 use crate::settings::{Settings, Spelling};
 
@@ -37,7 +37,7 @@ impl Writing {
         Writing { plain: None, ..self.clone() }
     }
 
-    fn is_plain(&self) -> bool {
+    pub fn is_plain(&self) -> bool {
         self.plain.as_ref().is_none_or(|plain| plain.get())
     }
 
@@ -56,7 +56,7 @@ impl Writing {
 
     /// Leaves a word alone wherever it stands in this message.
     pub fn spare(&self, word: &str, cx: &mut App) {
-        self.spared.borrow_mut().insert(word.to_string());
+        self.spared.borrow_mut().insert(marks::strip(word));
         cx.default_global::<Words>();
     }
 }
@@ -128,7 +128,7 @@ pub fn mistakes(text: &str, writing: &Writing) -> Vec<String> {
     {
         let mut words: Vec<String> = Vec::new();
         for range in macos::Checker::new(writing.clone()).find(text) {
-            let word = text[range].to_string();
+            let word = marks::strip(&text[range]);
             if !words.contains(&word) {
                 words.push(word);
             }
@@ -160,22 +160,21 @@ impl Own {
                 own.text += &text[range];
             }
         };
-        let mut at = 0;
         if plain {
+            let mut at = 0;
             for line in text.split_inclusive('\n') {
                 let end = at + line.len();
                 keep(if line.starts_with('>') { end - usize::from(line.ends_with('\n'))..end } else { at..end });
                 at = end;
             }
         } else {
-            for (range, look) in marks::looks(text) {
-                if look.mark || look.code || look.quote > 0 {
-                    keep(at..range.start);
-                    // Of a line of code its end is left, as of every other one.
-                    at = range.end - usize::from(text[range].ends_with('\n'));
+            for (number, line) in Text::read(text).lines.iter().enumerate() {
+                if number > 0 {
+                    keep(line.raw.start - 1..line.raw.start);
                 }
+                let own = line.runs.iter().filter(|run| line.frame.quote == 0 && !line.frame.code && !run.dress.look.code && run.picture.is_none());
+                own.for_each(|run| keep(run.raw.start..run.raw.start + run.words.len()));
             }
-            keep(at..text.len());
         }
         own
     }
@@ -239,6 +238,8 @@ mod macos {
     use objc2::rc::Retained;
     use objc2_app_kit::NSSpellChecker;
     use objc2_foundation::{NSArray, NSGrammarCorrections, NSGrammarRange, NSGrammarUserDescription, NSInteger, NSOrthography, NSRange, NSString, NSTextCheckingResult, NSTextCheckingType, NSValue};
+
+    use betterletter_core::marks;
 
     use super::{Advice, Own, Read, Words, Writing};
 
@@ -330,14 +331,14 @@ mod macos {
         }
 
         fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
-            let string = NSString::from_str(word);
+            let string = NSString::from_str(&marks::strip(word));
             let guesses =
                 NSSpellChecker::sharedSpellChecker().guessesForWordRange_inString_language_inSpellDocumentWithTag(NSRange::new(0, string.length()), &string, self.language.borrow().as_deref(), 0);
             guesses.map(|guesses| guesses.iter().take(5).map(|guess| guess.to_string().into()).collect()).unwrap_or_default()
         }
 
         fn learn(&self, word: &str, cx: &mut App) {
-            let (checker, word) = (NSSpellChecker::sharedSpellChecker(), NSString::from_str(word));
+            let (checker, word) = (NSSpellChecker::sharedSpellChecker(), NSString::from_str(&marks::strip(word)));
             // What a test drives must not reach the user's own dictionary: there the word is known until the app quits.
             if cfg!(feature = "driver") {
                 checker.ignoreWord_inSpellDocumentWithTag(&word, 0);
@@ -352,6 +353,8 @@ mod macos {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+
+    use betterletter_core::marks;
 
     use super::Own;
 
@@ -373,16 +376,18 @@ mod tests {
 
     #[test]
     fn only_the_own_words_are_read_and_found_where_they_stand() {
-        let text = "To jest {red|waż}ne, **bardoz**.\n> cytta\n```\nlet x\n```\n[stronna](https://example.org) i `kod`";
+        let html = "<div>To jest <b>waż</b>ne, <b>bardoz</b>.</div><blockquote>cytta</blockquote><pre>let x</pre><div><a href=\"https://example.org\">stronna</a> i <code>kod</code></div>";
+        let text = &marks::from_html(html);
         let own = Own::of(text, false);
-        assert_eq!(own.text, "To jest ważne, bardoz.\n\n\n\n\nstronna i ");
+        assert_eq!(own.text, "To jest ważne, bardoz.\n\n\nstronna i ");
         for word in ["bardoz", "stronna", "To jest "] {
             let at = own.text.find(word).unwrap();
             assert_eq!(&text[own.there(at..at + word.len())], word);
         }
         // A word with a mark in its middle has it inside.
         let at = own.text.find("ważne").unwrap();
-        assert_eq!(&text[own.there(at..at + "ważne".len())], "waż}ne");
+        let there = &text[own.there(at..at + "ważne".len())];
+        assert!(there.len() > "ważne".len() && marks::strip(there) == "ważne");
         // Without marks a star is a star; what is quoted is still someone else's.
         assert_eq!(Own::of("a **b**\n> c\nd", true).text, "a **b**\n\nd");
     }

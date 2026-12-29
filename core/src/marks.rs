@@ -650,6 +650,12 @@ pub fn links(text: &str) -> Vec<(Range<usize>, String)> {
     found
 }
 
+/// A text that is only this picture.
+pub fn picture(cid: &str, name: &str) -> String {
+    let run = Run { words: OBJECT.into(), picture: Some(Picture { cid: cid.into(), name: name.replace('\n', " ") }), ..Run::default() };
+    Text { lines: vec![Line { runs: vec![run], ..Line::default() }] }.write()
+}
+
 /// The pictures in a text, each with where it stands.
 pub fn pictures(text: &str) -> Vec<(Range<usize>, Picture)> {
     if !text.contains(OBJECT) {

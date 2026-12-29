@@ -26,13 +26,13 @@ pub(super) struct Clock {
 impl Clock {
     pub fn tick(&mut self, inner: &Inner) {
         if let Err(error) = remind(inner) {
-            eprintln!("poczta: reminders: {error}");
+            eprintln!("betterletter: reminders: {error}");
         }
         if self.looked.is_none_or(|looked| looked.elapsed() >= NOW_AND_THEN) {
             self.looked = Some(Instant::now());
             for (what, done) in [("follow-ups", follow_up(inner)), ("emptying", expire(inner)), ("junk filter", learn(inner))] {
                 if let Err(error) = done {
-                    eprintln!("poczta: {what}: {error}");
+                    eprintln!("betterletter: {what}: {error}");
                 }
             }
         }

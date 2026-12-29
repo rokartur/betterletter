@@ -3,8 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use betterletter_core::{AccountId, FolderId, Place, SmartId};
 use gpui_kit::*;
-use poczta_core::{AccountId, FolderId, Place, SmartId};
 
 use super::rows::{Fold, Heading, Key, Row, Spot, Stand};
 use super::{INDENT, Moved, Sidebar};
@@ -310,9 +310,9 @@ impl Sidebar {
 
 #[cfg(test)]
 mod tests {
+    use betterletter_core::{FolderId, Place, Role};
     use gpui_kit::component::IconName;
     use gpui_kit::{Pixels, SharedString, px};
-    use poczta_core::{FolderId, Place, Role};
 
     use super::{Aim, Fold, Heading, Key, Order, Row, Spot, Stand, aim, step};
 

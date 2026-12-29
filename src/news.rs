@@ -1,9 +1,9 @@
 //! What mail does outside the window: a notification with its sound, the count on the Dock icon, and what rules ask for.
 
+use betterletter_core::engine::Event;
+use betterletter_core::store::{Change, Store};
+use betterletter_core::{Flags, Message, MessageId, Place, Role};
 use gpui_kit::{App, Entity};
-use poczta_core::engine::Event;
-use poczta_core::store::{Change, Store};
-use poczta_core::{Flags, Message, MessageId, Place, Role};
 use rust_i18n::t;
 
 use crate::acts::Act;
@@ -44,7 +44,7 @@ pub fn follow(post: &Entity<Post>, cx: &mut App) {
             return windows::with_main(cx, |_, _, _| {});
         };
         match response.action_id.as_deref() {
-            Some("reply") => windows::with_main(cx, move |poczta, window, cx| poczta.answer_message(id, window, cx)),
+            Some("reply") => windows::with_main(cx, move |betterletter, window, cx| betterletter.answer_message(id, window, cx)),
             Some("read") => without_window(id, cx, |post, cx| post.read(cx).engine.change(&[id], Change::Add(Flags::SEEN)).map(|_| ())),
             Some("discard") => without_window(id, cx, |post, cx| {
                 let role = if Act::discard(cx) == Act::Archive { Role::Archive } else { Role::Trash };
@@ -54,16 +54,16 @@ pub fn follow(post: &Entity<Post>, cx: &mut App) {
                 }
                 Ok(())
             }),
-            _ => windows::with_main(cx, move |poczta, window, cx| poczta.open_message(id, window, cx)),
+            _ => windows::with_main(cx, move |betterletter, window, cx| betterletter.open_message(id, window, cx)),
         }
     });
 }
 
 /// What a button on a notification does needs no window, and must not bring one up.
-fn without_window(id: MessageId, cx: &mut App, run: impl FnOnce(&Entity<Post>, &mut App) -> poczta_core::Result<()>) {
+fn without_window(id: MessageId, cx: &mut App, run: impl FnOnce(&Entity<Post>, &mut App) -> betterletter_core::Result<()>) {
     let post = Post::of(cx);
     if let Err(error) = run(&post, cx) {
-        eprintln!("poczta: message {id}: {error}");
+        eprintln!("betterletter: message {id}: {error}");
     }
 }
 

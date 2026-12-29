@@ -1,14 +1,14 @@
 //! What the seal of a message says: who signed it and whether that can be believed, and that others cannot read it.
 
+use betterletter_core::store::{Opened, Signed, Standing};
+use betterletter_core::x509::Cert;
+use betterletter_core::{Distrust, Error, MessageId, Seal};
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::store::{Opened, Signed, Standing};
-use poczta_core::x509::Cert;
-use poczta_core::{Distrust, Error, MessageId, Seal};
 
 use super::message::note;
 use super::{Entry, Reader};
@@ -178,8 +178,8 @@ pub(super) fn locked(cx: &App) -> Icon {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::store::{Opened, Signed, Standing};
-    use poczta_core::{Distrust, Error, Reason};
+    use betterletter_core::store::{Opened, Signed, Standing};
+    use betterletter_core::{Distrust, Error, Reason};
 
     use super::{doubt, stays_closed};
 

@@ -8,12 +8,12 @@ mod panes;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Event, Made, Task as Work, TaskKind, TaskState};
+use betterletter_core::{AccountId, Conversation, Draft, DraftId, DraftState, Error, MessageId, Place, Role as Purpose, compose, oauth};
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Theme, WindowExt as _};
 use gpui_kit::*;
-use poczta_core::engine::{Event, Made, Task as Work, TaskKind, TaskState};
-use poczta_core::{AccountId, Conversation, Draft, DraftId, DraftState, Error, MessageId, Place, Role as Purpose, compose, oauth};
 
 use crate::errors::{explain, in_short};
 use crate::menus::Shown;
@@ -50,7 +50,7 @@ struct Saved;
 /// Marks the one about something that cannot be done offline.
 struct NeedsNetwork;
 
-pub struct Poczta {
+pub struct BetterLetter {
     post: Entity<Post>,
     sidebar: Entity<Sidebar>,
     list: Entity<MailList>,
@@ -82,8 +82,8 @@ pub struct Poczta {
     _subscriptions: Vec<Subscription>,
 }
 
-impl Poczta {
-    pub fn new(place: Place, only: Option<i64>, window: &mut Window, cx: &mut Context<Poczta>) -> Poczta {
+impl BetterLetter {
+    pub fn new(place: Place, only: Option<i64>, window: &mut Window, cx: &mut Context<BetterLetter>) -> BetterLetter {
         let post = Post::of(cx);
         let sidebar = cx.new(Sidebar::new);
         let list = cx.new(|cx| MailList::new(place.clone(), only, window, cx));
@@ -113,10 +113,10 @@ impl Poczta {
                 }
                 cx.notify();
             }),
-            cx.subscribe_in(&sidebar, window, Poczta::on_sidebar),
-            cx.subscribe_in(&list, window, Poczta::on_list),
-            cx.subscribe_in(&reader, window, Poczta::on_reader),
-            cx.subscribe_in(&outbox, window, Poczta::on_outbox),
+            cx.subscribe_in(&sidebar, window, BetterLetter::on_sidebar),
+            cx.subscribe_in(&list, window, BetterLetter::on_list),
+            cx.subscribe_in(&reader, window, BetterLetter::on_reader),
+            cx.subscribe_in(&outbox, window, BetterLetter::on_outbox),
             // Its message stands in the reader's place.
             cx.observe(&outbox, |_, _, cx| cx.notify()),
             // What the bars show belongs to these two.
@@ -132,10 +132,10 @@ impl Poczta {
             }),
             // Without a focused element no command would find its way here.
             cx.on_focus_lost(window, |this, window, cx| this.focus_list(window, cx)),
-            cx.observe_window_activation(window, Poczta::on_activation),
+            cx.observe_window_activation(window, BetterLetter::on_activation),
             cx.observe_window_bounds(window, |this, window, cx| this.save_bounds(window, cx)),
         ];
-        let mut poczta = Poczta {
+        let mut betterletter = BetterLetter {
             post,
             sidebar,
             list,
@@ -157,15 +157,15 @@ impl Poczta {
             saving_bounds: Task::ready(()),
             _subscriptions: subscriptions,
         };
-        poczta.welcome(window, cx);
-        poczta.name_window(window, cx);
-        poczta.focus_list(window, cx);
-        poczta.tell_menus(cx);
-        poczta
+        betterletter.welcome(window, cx);
+        betterletter.name_window(window, cx);
+        betterletter.focus_list(window, cx);
+        betterletter.tell_menus(cx);
+        betterletter
     }
 
     /// Asks for the first account while there is none, and makes room for the mail once there is.
-    fn welcome(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn welcome(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let empty = self.only.is_none() && self.post.read(cx).is_new(cx);
         if empty && self.welcome.is_none() {
             self.welcome = Some(cx.new(|cx| AccountForm::new(None, window, cx)));
@@ -178,7 +178,7 @@ impl Poczta {
         self.focus_list(window, cx);
     }
 
-    fn on_activation(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn on_activation(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if !window.is_window_active() {
             return;
         }
@@ -201,7 +201,7 @@ impl Poczta {
     }
 
     /// Remembers where the window is, once it rests there.
-    fn save_bounds(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn save_bounds(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let WindowBounds::Windowed(bounds) = window.window_bounds() else { return };
         if self.only.is_some() {
             return;
@@ -216,10 +216,10 @@ impl Poczta {
     }
 
     /// A window for one conversation goes with it, unless an answer is being written there.
-    fn close_when_gone(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn close_when_gone(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.only.is_some() && self.list.read(cx).is_empty(cx) && self.reader.read(cx).composer().is_none() {
             if let Some(last) = self.undone.pop() {
-                windows::in_main(cx, |poczta, window, cx| poczta.take_over(last, window, cx));
+                windows::in_main(cx, |betterletter, window, cx| betterletter.take_over(last, window, cx));
             }
             window.remove_window();
         }
@@ -227,7 +227,7 @@ impl Poczta {
 
     // What the views say.
 
-    fn hear(&mut self, event: &Event, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn hear(&mut self, event: &Event, window: &mut Window, cx: &mut Context<BetterLetter>) {
         // Said once, by the window used last.
         if !windows::speaks_for_app(window, cx) {
             return;
@@ -238,13 +238,13 @@ impl Poczta {
                 window.push_notification(Notification::success(tr!("toast.sent")).id1::<Leaving>(*id as usize), cx);
             }
             Event::Unsent(id, error) => {
-                let (poczta, id) = (cx.weak_entity(), *id);
+                let (betterletter, id) = (cx.weak_entity(), *id);
                 let note = Notification::error(explain(error)).id1::<Leaving>(id as usize).title(tr!("toast.unsent")).autohide(false).action(move |_, _, _| {
-                    let poczta = poczta.clone();
+                    let betterletter = betterletter.clone();
                     ui::button("open-outbox", Variant::Secondary, tr!("toast.show")).on_click(move |_, window, cx| {
-                        let _ = poczta.update(cx, |poczta, cx| {
-                            poczta.outbox.update(cx, |outbox, cx| outbox.choose(id, cx));
-                            poczta.show_outbox(window, cx);
+                        let _ = betterletter.update(cx, |betterletter, cx| {
+                            betterletter.outbox.update(cx, |outbox, cx| outbox.choose(id, cx));
+                            betterletter.show_outbox(window, cx);
                         });
                     })
                 });
@@ -258,7 +258,7 @@ impl Poczta {
         }
     }
 
-    fn on_sidebar(&mut self, _: &Entity<Sidebar>, event: &SidebarEvent, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn on_sidebar(&mut self, _: &Entity<Sidebar>, event: &SidebarEvent, window: &mut Window, cx: &mut Context<BetterLetter>) {
         // The arrow keys walk through the mailboxes and open each on the way.
         if matches!(event, SidebarEvent::Open(_) | SidebarEvent::Outbox) && !window.last_input_was_keyboard() {
             self.shut_drawer(window, cx);
@@ -277,7 +277,7 @@ impl Poczta {
         }
     }
 
-    fn on_list(&mut self, _: &Entity<MailList>, event: &MailListEvent, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn on_list(&mut self, _: &Entity<MailList>, event: &MailListEvent, window: &mut Window, cx: &mut Context<BetterLetter>) {
         match event {
             MailListEvent::Chosen(cause) => self.show_chosen(*cause, window, cx),
             MailListEvent::Open => self.open_chosen(window, cx),
@@ -298,7 +298,7 @@ impl Poczta {
         }
     }
 
-    fn on_reader(&mut self, _: &Entity<Reader>, event: &ReaderEvent, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn on_reader(&mut self, _: &Entity<Reader>, event: &ReaderEvent, window: &mut Window, cx: &mut Context<BetterLetter>) {
         match event {
             ReaderEvent::Act(act, conversations) => self.act(*act, conversations.clone(), window, cx),
             ReaderEvent::Mark(mark, address) => self.mark(*mark, std::slice::from_ref(address), window, cx),
@@ -307,7 +307,7 @@ impl Poczta {
             ReaderEvent::Search(query) => {
                 if self.only.is_some() {
                     let query = query.clone();
-                    return windows::with_main(cx, move |poczta, window, cx| poczta.search(&query, window, cx));
+                    return windows::with_main(cx, move |betterletter, window, cx| betterletter.search(&query, window, cx));
                 }
                 self.search(query, window, cx);
             }
@@ -329,7 +329,7 @@ impl Poczta {
         }
     }
 
-    fn on_outbox(&mut self, _: &Entity<Outbox>, event: &OutboxEvent, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn on_outbox(&mut self, _: &Entity<Outbox>, event: &OutboxEvent, window: &mut Window, cx: &mut Context<BetterLetter>) {
         match event {
             OutboxEvent::Edit(draft) => {
                 window.remove_notification::<Leaving>(cx);
@@ -340,7 +340,7 @@ impl Poczta {
         }
     }
 
-    pub fn fail(&self, error: &Error, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn fail(&self, error: &Error, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if *error != Error::Paused {
             return window.push_notification(Notification::error(explain(error)), cx);
         }
@@ -354,7 +354,7 @@ impl Poczta {
     }
 
     /// Says how an import or an export ended, with a way to what came of it.
-    fn task_ended(&self, task: &Work, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn task_ended(&self, task: &Work, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let import = task.kind == TaskKind::Import;
         if let TaskState::Failed(error) = &task.state {
             let title = if import { tr!("toast.import_failed") } else { tr!("toast.export_failed") };
@@ -367,14 +367,14 @@ impl Poczta {
         let color = cx.theme().success;
         let mut note = toast(text, move |_, _| Icon::new(IconName::CircleCheck).size_4().text_color(color).into_any_element());
         if let Some(made) = task.made.clone() {
-            let poczta = cx.weak_entity();
+            let betterletter = cx.weak_entity();
             note = note.id1::<Work>(task.id as usize).action(move |_, _, _| {
-                let (poczta, made) = (poczta.clone(), made.clone());
+                let (betterletter, made) = (betterletter.clone(), made.clone());
                 let label = if import { tr!("toast.show") } else { tr!("file.reveal") };
                 ui::button("show-made", Variant::Secondary, label).on_click(move |_, window, cx| {
                     match &made {
                         Made::File(path) => cx.reveal_path(path),
-                        Made::Folder(folder) => drop(poczta.update(cx, |poczta, cx| poczta.go(Place::Folder(*folder), window, cx))),
+                        Made::Folder(folder) => drop(betterletter.update(cx, |betterletter, cx| betterletter.go(Place::Folder(*folder), window, cx))),
                     }
                     window.remove_notification::<Work>(cx);
                 })
@@ -384,7 +384,7 @@ impl Poczta {
     }
 
     /// Says which file was saved, with a way to it.
-    fn say_saved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn say_saved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.saved.0.elapsed() > Duration::from_secs(2) {
             self.saved.1.clear();
         }
@@ -407,7 +407,7 @@ impl Poczta {
     }
 
     /// Says that something worked, or why it did not.
-    fn report(&self, done: Result<(), Error>, said: Option<SharedString>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn report(&self, done: Result<(), Error>, said: Option<SharedString>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         match (done, said) {
             (Err(error), _) => self.fail(&error, window, cx),
             (Ok(()), Some(said)) => window.push_notification(Notification::success(said), cx),
@@ -417,9 +417,9 @@ impl Poczta {
 
     // Where to look.
 
-    pub fn go(&mut self, place: Place, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn go(&mut self, place: Place, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.only.is_some() {
-            return windows::with_main(cx, move |poczta, window, cx| poczta.go(place, window, cx));
+            return windows::with_main(cx, move |betterletter, window, cx| betterletter.go(place, window, cx));
         }
         let from_outbox = std::mem::take(&mut self.sending);
         self.sidebar.update(cx, |sidebar, cx| sidebar.set_current(Some(place.clone()), cx));
@@ -431,12 +431,12 @@ impl Poczta {
         cx.notify();
     }
 
-    fn search(&mut self, query: &str, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn search(&mut self, query: &str, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.leave_outbox(window, cx);
         self.list.update(cx, |list, cx| list.search_for(query, window, cx));
     }
 
-    fn leave_outbox(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn leave_outbox(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if std::mem::take(&mut self.sending) {
             let home = self.list.read(cx).home().clone();
             self.sidebar.update(cx, |sidebar, cx| sidebar.set_current(Some(home), cx));
@@ -446,7 +446,7 @@ impl Poczta {
     }
 
     /// Shows the conversation of a message, as a click on its notification asks for.
-    pub fn open_message(&mut self, id: MessageId, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn open_message(&mut self, id: MessageId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let post = self.post.read(cx);
         let Ok(Some(message)) = post.engine.store().message(id) else { return };
         let place = match post.folder(message.folder).and_then(|folder| folder.role) {
@@ -462,14 +462,14 @@ impl Poczta {
     }
 
     /// Shows a message and starts an answer to it.
-    pub fn answer_message(&mut self, id: MessageId, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn answer_message(&mut self, id: MessageId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.open_message(id, window, cx);
         self.reader.update(cx, |reader, cx| reader.answer_when_here(id, window, cx));
     }
 
-    pub fn show_outbox(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn show_outbox(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.only.is_some() {
-            return windows::with_main(cx, |poczta, window, cx| poczta.show_outbox(window, cx));
+            return windows::with_main(cx, |betterletter, window, cx| betterletter.show_outbox(window, cx));
         }
         self.sending = true;
         // What the toasts say stands beside each message there.
@@ -492,7 +492,7 @@ impl Poczta {
         window.set_window_title(&name);
     }
 
-    fn show_chosen(&mut self, cause: Cause, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn show_chosen(&mut self, cause: Cause, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.sending {
             return;
         }
@@ -513,7 +513,7 @@ impl Poczta {
         self.only.is_some() || cx.global::<Settings>().layout != Layout::Hidden
     }
 
-    fn open_chosen(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn open_chosen(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.sending {
             return self.outbox.update(cx, |outbox, cx| outbox.edit_shown(cx));
         }
@@ -531,11 +531,11 @@ impl Poczta {
     }
 
     /// Opens the chosen conversations in windows of their own.
-    fn open_windows(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn open_windows(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.ask(Asking::Window, self.chosen(cx), window, cx);
     }
 
-    pub fn focus_list(&self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn focus_list(&self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if let Some(form) = &self.welcome {
             form.focus_handle(cx).focus(window, cx);
         } else if self.only.is_some() {
@@ -548,7 +548,7 @@ impl Poczta {
     }
 
     /// F6 walks the panes: the sidebar, the list, the conversation, the composer in it.
-    fn focus_pane(&mut self, by: isize, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn focus_pane(&mut self, by: isize, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let mut panes = Vec::new();
         if self.only.is_none() {
             if self.drawer || (cx.global::<Settings>().sidebar && !self.is_narrow(window, cx)) {
@@ -570,14 +570,14 @@ impl Poczta {
         }
     }
 
-    fn check_mail(&mut self, cx: &mut Context<Poczta>) {
+    fn check_mail(&mut self, cx: &mut Context<BetterLetter>) {
         self.checked = Instant::now();
         post::check_mail(None, cx);
         cx.notify();
     }
 
     /// Shows the row of a place in the sidebar.
-    pub fn reveal(&mut self, place: Place, cx: &mut Context<Poczta>) {
+    pub fn reveal(&mut self, place: Place, cx: &mut Context<BetterLetter>) {
         self.sidebar.update(cx, |sidebar, cx| sidebar.reveal(place, cx));
     }
 
@@ -594,7 +594,7 @@ impl Poczta {
     // The panel over the window.
 
     /// Shows a panel in place of the open one. Its own key puts it away and leaves things as they were.
-    fn show_palette(&mut self, make: impl FnOnce(&mut Window, &mut Context<Palette>) -> Palette + 'static, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn show_palette(&mut self, make: impl FnOnce(&mut Window, &mut Context<Palette>) -> Palette + 'static, window: &mut Window, cx: &mut Context<BetterLetter>) {
         // A menu that is open goes first: it would stay under the panel, and take the keyboard back when it closes.
         if window.context_stack().iter().any(|context| context.contains("PopupMenu")) {
             window.dispatch_action(Box::new(Cancel), cx);
@@ -603,7 +603,7 @@ impl Poczta {
         self.open_palette(make, window, cx);
     }
 
-    fn open_palette(&mut self, make: impl FnOnce(&mut Window, &mut Context<Palette>) -> Palette, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn open_palette(&mut self, make: impl FnOnce(&mut Window, &mut Context<Palette>) -> Palette, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let open = self.palette.take().map(|(open, _)| open);
         if let Some(open) = &open {
             self.leave_palette(open, window, cx);
@@ -633,7 +633,7 @@ impl Poczta {
     }
 
     /// The keyboard goes back to what had it before the panel: a command from it is for that.
-    fn leave_palette(&mut self, palette: &Entity<Palette>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn leave_palette(&mut self, palette: &Entity<Palette>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.leaving = Some(palette.clone());
         match palette.read(cx).before().cloned() {
             Some(before) => before.focus(window, cx),
@@ -644,7 +644,7 @@ impl Poczta {
 
     // Writing.
 
-    pub fn new_message(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn new_message(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let place = self.list.read(cx).place().clone();
         match self.post.read(cx).blank(Some(&place), cx) {
             Some(draft) => self.compose(draft, Vec::new(), window, cx),
@@ -654,14 +654,14 @@ impl Poczta {
     }
 
     /// A new message with files from outside the app.
-    pub fn send_files(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn send_files(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         match self.post.read(cx).blank(None, cx) {
             Some(draft) => self.compose(draft, vec![Coming::Outside(paths)], window, cx),
             None => ui::accounts::add(cx),
         }
     }
 
-    fn compose(&mut self, draft: Draft, along: Vec<Coming>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn compose(&mut self, draft: Draft, along: Vec<Coming>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.only.is_some() || !self.reads_here(cx) {
             return open_composer(draft, along, cx);
         }
@@ -670,7 +670,7 @@ impl Poczta {
     }
 
     /// A `mailto:` link from another app.
-    pub fn open_link(&mut self, link: &str, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn open_link(&mut self, link: &str, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let post = self.post.read(cx);
         let Some(account) = post.writer(None, cx) else { return ui::accounts::add(cx) };
         let Some(mut draft) = compose::mailto(link, account) else { return };
@@ -680,7 +680,7 @@ impl Poczta {
     }
 
     /// Says when a message leaves, and lets the user take it back until then.
-    pub fn offer_to_take_back(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn offer_to_take_back(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.post.update(cx, |post, cx| post.reload(cx));
         // With the reason, when it was tried already and the server was not there.
         let Some((at, tried)) = self.post.read(cx).sending(id).and_then(|outgoing| match outgoing.state {
@@ -708,30 +708,30 @@ impl Poczta {
             let countdown = cx.new(|cx| Countdown::new(stays, cx));
             toast(tr!("toast.sending"), move |_, _| countdown.clone().into_any_element())
         };
-        let poczta = cx.weak_entity();
+        let betterletter = cx.weak_entity();
         let note = note.id1::<Leaving>(id as usize).action(move |_, _, _| {
-            let poczta = poczta.clone();
+            let betterletter = betterletter.clone();
             ui::button("take-back", Variant::Secondary, tr!("command.undo")).on_click(move |_, window, cx| {
-                let _ = poczta.update(cx, |poczta, cx| poczta.take_back(id, window, cx));
+                let _ = betterletter.update(cx, |betterletter, cx| betterletter.take_back(id, window, cx));
             })
         });
         window.push_notification(note.timeout(Some(stays)), cx);
     }
 
     /// Says where a message went that was put aside, and brings it back.
-    fn offer_to_go_on(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<Poczta>) {
-        let poczta = cx.weak_entity();
+    fn offer_to_go_on(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<BetterLetter>) {
+        let betterletter = cx.weak_entity();
         let note = toast(tr!("toast.kept"), |_, _| Icon::new(AppIcon::FilePenLine).size_4().into_any_element()).id::<Kept>().action(move |_, _, _| {
-            let poczta = poczta.clone();
+            let betterletter = betterletter.clone();
             ui::button("go-on", Variant::Secondary, tr!("reader.continue_draft")).on_click(move |_, window, cx| {
-                let _ = poczta.update(cx, |poczta, cx| poczta.go_on(id, window, cx));
+                let _ = betterletter.update(cx, |betterletter, cx| betterletter.go_on(id, window, cx));
             })
         });
         window.push_notification(note.timeout(Some(TOAST)), cx);
     }
 
     /// Goes on with a draft, wherever it is being written.
-    fn go_on(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn go_on(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         window.remove_notification::<Kept>(cx);
         if ui::composer::go_on(id, window, cx) {
             return;
@@ -743,7 +743,7 @@ impl Poczta {
         }
     }
 
-    fn take_back(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn take_back(&mut self, id: DraftId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         window.remove_notification::<Leaving>(cx);
         match self.post.read(cx).engine.cancel_send(id) {
             // The answer to an invitation is given with a button, not written.
@@ -777,7 +777,7 @@ pub fn open_composer(draft: Draft, along: Vec<Coming>, cx: &mut App) {
             ComposerWindow::new(draft, along, window, cx, |event, cx| {
                 if let ComposerEvent::Sent(id) = event {
                     let id = *id;
-                    windows::with_main(cx, move |poczta, window, cx| poczta.offer_to_take_back(id, window, cx));
+                    windows::with_main(cx, move |betterletter, window, cx| betterletter.offer_to_take_back(id, window, cx));
                 }
             })
         })

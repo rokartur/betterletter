@@ -1,12 +1,12 @@
 //! Every shortcut at a glance, in a dialog over the window.
 
+use betterletter_core::store::fold;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, IconName, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::store::fold;
 
 use crate::keys::{COMMANDS, Command, Group, Overrides};
 use crate::post::Post;

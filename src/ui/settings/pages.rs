@@ -1,5 +1,7 @@
 //! The pages about the app itself: general matters, looks, reading, writing and privacy.
 
+use betterletter_core::engine::{Check, Muted};
+use betterletter_core::store::Mark;
 use gpui_kit::base::{Radio, RadioGroup};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -8,8 +10,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Check, Muted};
-use poczta_core::store::Mark;
 
 use super::SettingsWindow;
 use super::certificates::{self, Certificates};
@@ -132,13 +132,12 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
     let languages = vec![Pick::new(Language::System, tr!("settings.by_system")), Pick::new(Language::English, "English"), Pick::new(Language::Polish, "Polski")];
     let page = SettingPage::new(tr!("settings.general"))
         .icon(IconName::Settings)
-        .group(SettingGroup::new().item(mailer(mailers, page)).item(pick(
-            "language",
-            tr!("settings.language"),
-            languages,
-            |settings| settings.language,
-            |settings, language| settings.language = language,
-        )))
+        .group(
+            SettingGroup::new()
+                .item(mailer(mailers, page))
+                .item(pick("language", tr!("settings.language"), languages, |settings| settings.language, |settings, language| settings.language = language))
+                .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note"))),
+        )
         .group(
             SettingGroup::new()
                 .title(tr!("settings.new_mail"))
@@ -368,10 +367,10 @@ pub fn privacy(certificates: &Certificates) -> SettingPage {
     let trusted = SettingItem::render(|_, window, cx| {
         let list = Post::of(cx).read(cx).senders.iter().filter(|sender| sender.trusted).map(|sender| sender.address.clone()).collect();
         let mark = |on: bool| {
-            move |address: &poczta_core::Address, cx: &mut App| {
+            move |address: &betterletter_core::Address, cx: &mut App| {
                 let engine = Post::of(cx).read(cx).engine.clone();
                 if let Err(error) = engine.mark_sender(address, Mark::Trusted(on)) {
-                    eprintln!("poczta: {error}");
+                    eprintln!("betterletter: {error}");
                 }
             }
         };

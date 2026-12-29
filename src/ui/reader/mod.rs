@@ -18,14 +18,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Engine, Event};
+use betterletter_core::store::{Change, Mark, Opened};
+use betterletter_core::{Address, AttachmentId, BodyState, Conversation, Draft, DraftId, DraftState, Error, File, Flags, Message, MessageId, Place, Role as Purpose, Seal, html, readable};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Engine, Event};
-use poczta_core::store::{Change, Mark, Opened};
-use poczta_core::{Address, AttachmentId, BodyState, Conversation, Draft, DraftId, DraftState, Error, File, Flags, Message, MessageId, Place, Role as Purpose, Seal, html, readable};
 
 use crate::acts::Act;
 use crate::contacts::Contacts;
@@ -85,6 +85,8 @@ struct Shown {
     quote: Pieces,
     /// Pictures from the network wait for the user.
     withheld: bool,
+    /// They may come: the user or the settings allow it.
+    pictures: bool,
     /// It came as a page and as plain text.
     both: bool,
     /// What is shown is the plain text.
@@ -529,7 +531,7 @@ impl Reader {
             let _ = this.update_in(cx, |this, window, cx| match read {
                 Ok((messages, drafts)) if this.key() == Some(key) => this.settle(messages, &drafts, window, cx),
                 Ok(_) => {}
-                Err(error) => eprintln!("poczta: {error}"),
+                Err(error) => eprintln!("betterletter: {error}"),
             });
         });
     }
@@ -637,7 +639,7 @@ impl Reader {
                         (entry.text, entry.files, entry.invitation, entry.opened) = (ready.text, ready.files, ready.invitation, ready.opened);
                         for file in ready.wants {
                             if let Err(error) = engine.fetch_file(file) {
-                                eprintln!("poczta: {error}");
+                                eprintln!("betterletter: {error}");
                             }
                         }
                         this.find_things(id, cx);
@@ -653,7 +655,7 @@ impl Reader {
                     }
                     Err(error) => {
                         entry.text = Text::Failed;
-                        eprintln!("poczta: {error}");
+                        eprintln!("betterletter: {error}");
                     }
                 }
                 cx.notify();
@@ -679,8 +681,8 @@ impl Reader {
                 let engine = this.post.read(cx).engine.clone();
                 let open: Vec<MessageId> = this.entries.iter().filter(|entry| entry.open && !entry.is_draft()).map(|entry| entry.message.id).collect();
                 cx.background_spawn(async move {
-                    if let Err(error) = engine.store().viewed(&open, poczta_core::oauth::now()) {
-                        eprintln!("poczta: {error}");
+                    if let Err(error) = engine.store().viewed(&open, betterletter_core::oauth::now()) {
+                        eprintln!("betterletter: {error}");
                     }
                 })
                 .detach();
@@ -697,7 +699,7 @@ impl Reader {
                 if !read.is_empty()
                     && let Err(error) = this.post.read(cx).engine.change(&read, Change::Add(Flags::SEEN))
                 {
-                    eprintln!("poczta: {error}");
+                    eprintln!("betterletter: {error}");
                 }
             });
         })
@@ -831,7 +833,7 @@ impl Reader {
                     entry.headers = headers.map(|headers| headers.trim_end().to_string().into());
                 }
             }
-            Err(error) => eprintln!("poczta: {error}"),
+            Err(error) => eprintln!("betterletter: {error}"),
         }
         cx.notify();
     }
@@ -960,11 +962,11 @@ fn prepare(engine: &Engine, id: MessageId, asked: settings::Pictures, own: bool,
             // The pictures inside the text are fetched with it.
             let within = |file: &&File| file.cid.as_ref().is_some_and(|cid| page.html.contains(cid.as_str()) || page.quote.contains(cid.as_str()));
             wants.extend(files.iter().filter(|file| file.path.is_none()).filter(within).map(|file| file.id));
-            Shown { withheld: page.remote && !pictures, own: pieces(&page.html), quote: pieces(&page.quote), both: true, plain: false }
+            Shown { withheld: page.remote && !pictures, pictures, own: pieces(&page.html), quote: pieces(&page.quote), both: true, plain: false }
         }
         None => {
             let (own, quote) = html::split_quote(body.text.trim_end());
-            Shown { own: pieces(&html::from_text(own)), quote: pieces(&html::from_text(quote.trim_end())), withheld: false, both: body.html.is_some(), plain: true }
+            Shown { own: pieces(&html::from_text(own)), quote: pieces(&html::from_text(quote.trim_end())), withheld: false, pictures, both: body.html.is_some(), plain: true }
         }
     };
     // So are small ones beside it, to be looked at without a click.

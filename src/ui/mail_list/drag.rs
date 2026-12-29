@@ -3,9 +3,9 @@
 
 use std::time::{Duration, Instant};
 
+use betterletter_core::{Conversation, Error, MessageId};
 use gpui_kit::component::{Icon, IconName, Sizable as _, WindowExt as _};
 use gpui_kit::*;
-use poczta_core::{Conversation, Error, MessageId};
 
 use super::MailList;
 use crate::errors::explain;

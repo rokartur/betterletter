@@ -3,13 +3,13 @@
 
 use std::rc::Rc;
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Account, Address, Flags, MessageId, Role as Purpose, compose};
 use gpui_kit::base::TextSelection;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Account, Address, Flags, MessageId, Role as Purpose, compose};
 
 use super::answers::{Answer, SaveAs};
 use super::{Entry, Reader, ReaderEvent, Text};
@@ -225,6 +225,7 @@ impl Reader {
                 menu = menu.item(item(if plain { tr!("reader.as_page") } else { tr!("reader.as_text") }, IconName::FileText.into(), Rc::new(move |reader, _, cx| reader.toggle_plain(id, cx))));
             }
             menu = menu
+                .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Rc::new(move |reader, _, cx| reader.original_of(id, cx))))
                 .item(item(if all_headers { tr!("reader.fewer_headers") } else { tr!("command.headers") }, IconName::Info.into(), Rc::new(move |reader, _, cx| reader.toggle_headers(id, cx))))
                 .item(item(tr!("command.source"), AppIcon::Code.into(), Rc::new(move |reader, _, cx| reader.source_of(id, cx))));
             let whose = reader.clone();

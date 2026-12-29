@@ -1,10 +1,11 @@
-//! Poczta, a mail client for any address: iCloud, Outlook, Google or a custom domain.
+//! BetterLetter, a mail client for any address: iCloud, Outlook, Google or a custom domain.
 
 mod a11y;
 mod accent;
 mod acts;
 mod app;
 mod contacts;
+mod crash;
 mod dates;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
@@ -29,16 +30,17 @@ mod spelling;
 #[cfg(test)]
 mod trial;
 mod ui;
+mod update;
 mod windows;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use betterletter_core::engine::{Engine, Event};
+use betterletter_core::secrets::{self, Secrets};
+use betterletter_core::{Condition, Conditions, Error, Place, Role as Purpose, Smart, Test, What};
 use gpui_kit::*;
-use poczta_core::engine::{Engine, Event};
-use poczta_core::secrets::{self, Secrets};
-use poczta_core::{Condition, Conditions, Error, Place, Role as Purpose, Smart, Test, What};
 use rust_i18n::t;
 
 use crate::post::Post;
@@ -52,42 +54,42 @@ macro_rules! tr {
 }
 pub(crate) use tr;
 
-pub(crate) const APP_ID: &str = "com.rokartur.poczta";
+pub(crate) const APP_ID: &str = "com.rokartur.BetterLetter";
 
-/// The folder of the mail and the settings; `POCZTA_HOME` names another one, to try things in.
+/// The folder of the mail and the settings; `BETTERLETTER_HOME` names another one, to try things in.
 fn home() -> PathBuf {
-    if let Some(home) = std::env::var_os("POCZTA_HOME").filter(|home| !home.is_empty()) {
+    if let Some(home) = std::env::var_os("BETTERLETTER_HOME").filter(|home| !home.is_empty()) {
         return PathBuf::from(home);
     }
     let user = std::env::home_dir().expect("a home directory");
     if cfg!(target_os = "macos") {
-        user.join("Library/Application Support/Poczta")
+        user.join("Library/Application Support/BetterLetter")
     } else if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map_or_else(|| user.join("AppData/Local"), PathBuf::from).join("Poczta")
+        std::env::var_os("LOCALAPPDATA").map_or_else(|| user.join("AppData/Local"), PathBuf::from).join("BetterLetter")
     } else {
-        std::env::var_os("XDG_DATA_HOME").map_or_else(|| user.join(".local/share"), PathBuf::from).join("poczta")
+        std::env::var_os("XDG_DATA_HOME").map_or_else(|| user.join(".local/share"), PathBuf::from).join("betterletter")
     }
 }
 
 fn say_and_leave(problem: impl std::fmt::Display) -> ! {
-    eprintln!("poczta: {problem}");
+    eprintln!("betterletter: {problem}");
     #[cfg(target_os = "macos")]
     native::alert(&t!("start.failed"), &problem.to_string());
     std::process::exit(1)
 }
 
-fn start_engine(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, async_channel::Receiver<Event>)> {
+fn start_engine(home: &Path, settings: &Settings) -> betterletter_core::Result<(Engine, async_channel::Receiver<Event>)> {
     #[cfg(feature = "demo")]
-    if std::env::var_os("POCZTA_HOME").is_none() {
+    if std::env::var_os("BETTERLETTER_HOME").is_none() {
         return demo::engine(home, settings);
     }
     // A home of one's own keeps its passwords to itself, so that trying things never touches the real ones.
-    let secrets: Arc<dyn Secrets> = if std::env::var_os("POCZTA_HOME").is_some() { Arc::new(secrets::File::new(home.join("secrets.json"))) } else { Arc::new(secrets::Keychain) };
+    let secrets: Arc<dyn Secrets> = if std::env::var_os("BETTERLETTER_HOME").is_some() { Arc::new(secrets::File::new(home.join("secrets.json"))) } else { Arc::new(secrets::Keychain) };
     // Nor does a build made for trying things ask for the keys in the user's keychain.
     #[cfg(all(target_os = "macos", not(feature = "driver")))]
-    let keyring = Arc::new(poczta_core::keyring::System);
+    let keyring = Arc::new(betterletter_core::keyring::System);
     #[cfg(not(all(target_os = "macos", not(feature = "driver"))))]
-    let keyring = Arc::new(poczta_core::keyring::Nobody);
+    let keyring = Arc::new(betterletter_core::keyring::Nobody);
     Engine::open(home, secrets, keyring, settings.apps(), settings.options())
 }
 
@@ -96,6 +98,7 @@ fn main() {
     let home = demo::home().unwrap_or_else(home);
     #[cfg(not(feature = "demo"))]
     let home = home();
+    crash::watch(&home);
     let settings = Settings::read(&home);
     rust_i18n::set_locale(settings.language.code());
     dates::follow_system();
@@ -156,14 +159,16 @@ fn main() {
 fn set_up(engine: Engine, news: async_channel::Receiver<Event>, home: PathBuf, settings: Settings, cx: &mut App) -> Entity<Post> {
     speak_with_the_kit();
     gpui_kit::init(cx);
-    cx.set_app_identity(APP_ID, "Poczta");
+    cx.set_app_identity(APP_ID, "BetterLetter");
     cx.set_global(settings);
     windows::install(cx);
     a11y::follow_reduced_motion(cx);
     ui::theme::load_fonts(cx);
     keys::bind(&keys::read(&home), cx);
     pictures::Pictures::install(&home, cx);
+    crash::install(&home, cx);
     let post = Post::install(engine.clone(), news, home, cx);
+    update::Updates::install(cx);
     contacts::Contacts::install(cx);
     settle_in(&post, cx);
     app_actions(cx);
@@ -200,7 +205,7 @@ fn settle_in(post: &Entity<Post>, cx: &mut App) {
     let looked_at = Condition::new(What::Viewed, Test::Within, "1");
     let mut today = Smart { name: tr!("smart.today").to_string(), conditions: Conditions { all: true, list: vec![looked_at] }, ..Smart::default() };
     if let Err(error) = post.read(cx).engine.save_smart(&mut today) {
-        eprintln!("poczta: {error}");
+        eprintln!("betterletter: {error}");
     }
     settings::change(cx, |settings| settings.settled_in = true);
 }
@@ -216,10 +221,12 @@ fn app_actions(cx: &mut App) {
     cx.on_action(|_: &keys::AddAccount, cx| ui::accounts::add(cx));
     cx.on_action(|_: &keys::ShowActivity, cx| ui::activity::open(cx));
     cx.on_action(|_: &keys::CheckConnection, cx| ui::doctor::open(cx));
+    cx.on_action(|_: &keys::CheckForUpdates, cx| update::Updates::of(cx).update(cx, |updates, cx| updates.look(true, cx)));
+    cx.on_action(|_: &keys::ReportProblem, cx| crash::report(cx));
     cx.on_action(|_: &keys::ToggleOffline, cx| post::set_offline(!Post::of(cx).read(cx).is_offline(), cx));
-    cx.on_action(|_: &keys::NewMessage, cx| windows::with_main(cx, |poczta, window, cx| poczta.new_message(window, cx)));
+    cx.on_action(|_: &keys::NewMessage, cx| windows::with_main(cx, |betterletter, window, cx| betterletter.new_message(window, cx)));
     cx.on_action(|_: &keys::ShowMain, cx| windows::with_main(cx, |_, _, _| {}));
-    cx.on_action(|_: &keys::ShowInbox, cx| windows::with_main(cx, |poczta, window, cx| poczta.go(Place::Role(Purpose::Inbox), window, cx)));
+    cx.on_action(|_: &keys::ShowInbox, cx| windows::with_main(cx, |betterletter, window, cx| betterletter.go(Place::Role(Purpose::Inbox), window, cx)));
     cx.on_action(|_: &keys::NewWindow, cx| windows::open_main(Place::Role(Purpose::Inbox), None, false, cx));
     cx.on_action(|_: &keys::NewTab, cx| windows::open_tab(cx));
     cx.on_action(|_: &keys::MinimizeWindow, cx| in_active_window(cx, |window| window.minimize_window()));
@@ -227,9 +234,12 @@ fn app_actions(cx: &mut App) {
     cx.on_action(|_: &keys::FullScreen, cx| in_active_window(cx, |window| window.toggle_fullscreen()));
     cx.on_action(|_: &keys::CloseWindow, cx| in_active_window(cx, |window| window.remove_window()));
     cx.on_action(|_: &keys::CloseAllWindows, cx| {
-        for window in cx.windows() {
-            let _ = window.update(cx, |_, window, _| window.remove_window());
-        }
+        // The window the command came from is in use until then.
+        cx.defer(|cx| {
+            for window in cx.windows() {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            }
+        });
     });
 }
 

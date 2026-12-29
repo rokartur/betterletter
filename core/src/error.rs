@@ -212,7 +212,7 @@ impl fmt::Display for Reason {
             Reason::File(name, Trouble::Full) => return write!(f, "there is no room left for {name}"),
             Reason::File(name, Trouble::Else(why)) | Reason::Script(name, why) => return write!(f, "{name}: {why}"),
             Reason::NotMade => "the file could not be made",
-            Reason::Newer => "the mail on this computer is from a newer version of Poczta",
+            Reason::Newer => "the mail on this computer is from a newer version of BetterLetter",
             Reason::MacOnly => "this works on a Mac only",
             Reason::Bug => "something went wrong inside the app",
         })

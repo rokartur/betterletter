@@ -47,7 +47,7 @@ fn world(name: &str, capabilities: &str, fill: impl FnOnce(&Fake)) -> World {
 fn world_with(name: &str, capabilities: &str, keyring: Arc<dyn Keyring>, fill: impl FnOnce(&Fake)) -> World {
     let fake = Fake::start("me@example.com", "hasło", capabilities, (0, 0)).unwrap();
     fill(&fake);
-    let home = std::env::temp_dir().join(format!("poczta-engine-{name}-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("betterletter-engine-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     let secrets = Arc::new(Memory::default());
     let (engine, news) = Engine::open(&home, secrets.clone(), keyring, Apps::default(), Options::default()).unwrap();

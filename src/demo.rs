@@ -7,25 +7,25 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use poczta_core::engine::{Engine, Event, Kept};
-use poczta_core::fake::ring::{Kind, Wish};
-use poczta_core::fake::{EVERYTHING, Fake, Ring};
-use poczta_core::x509::{Cert, Curve};
-use poczta_core::{Account, Provider, Signature, marks, secrets, smime};
+use betterletter_core::engine::{Engine, Event, Kept};
+use betterletter_core::fake::ring::{Kind, Wish};
+use betterletter_core::fake::{EVERYTHING, Fake, Ring};
+use betterletter_core::x509::{Cert, Curve};
+use betterletter_core::{Account, Provider, Signature, marks, secrets, smime};
 
 use crate::settings::Settings;
 
-/// A folder of its own for each run, unless `POCZTA_HOME` names the one to use. `POCZTA_DEMO_SETTINGS` holds the settings
+/// A folder of its own for each run, unless `BETTERLETTER_HOME` names the one to use. `BETTERLETTER_DEMO_SETTINGS` holds the settings
 /// it starts with, as the JSON of `settings.json`.
 #[cfg(feature = "demo")]
 pub fn home() -> Option<std::path::PathBuf> {
-    if std::env::var_os("POCZTA_HOME").is_some() {
+    if std::env::var_os("BETTERLETTER_HOME").is_some() {
         return None;
     }
-    let home = std::env::temp_dir().join(format!("poczta-demo-{}", std::process::id()));
-    if let Some(settings) = std::env::var_os("POCZTA_DEMO_SETTINGS") {
+    let home = std::env::temp_dir().join(format!("betterletter-demo-{}", std::process::id()));
+    if let Some(settings) = std::env::var_os("BETTERLETTER_DEMO_SETTINGS") {
         let written = std::fs::create_dir_all(&home).and_then(|()| std::fs::write(home.join("settings.json"), settings.as_encoded_bytes()));
-        written.unwrap_or_else(|error| eprintln!("poczta: {error}"));
+        written.unwrap_or_else(|error| eprintln!("betterletter: {error}"));
     }
     Some(home)
 }
@@ -67,7 +67,7 @@ fn part(mime: &str, more: &str, bytes: &[u8]) -> String {
 
 impl Mail<'_> {
     fn date(&self) -> i64 {
-        poczta_core::oauth::now() - self.ago * 60
+        betterletter_core::oauth::now() - self.ago * 60
     }
 
     fn raw(&self) -> Vec<u8> {
@@ -77,10 +77,10 @@ impl Mail<'_> {
         let re = if self.re.is_empty() { String::new() } else { format!("In-Reply-To: <{0}@example.com>\r\nReferences: <{0}@example.com>\r\n", self.re) };
         let head =
             format!("From: {}\r\nTo: {to}\r\nSubject: {}\r\nDate: {date}\r\nMessage-ID: <{}@example.com>\r\n{re}{}MIME-Version: 1.0\r\n", person(self.from), word(self.subject), self.id, self.extra);
-        let html = if self.html.is_empty() { marks::rich(self.text) } else { self.html.to_string() };
+        let html = if self.html.is_empty() { marks::rich(&marks::typed(self.text)) } else { self.html.to_string() };
         let body = format!(
             "Content-Type: multipart/alternative; boundary=alt\r\n\r\n--alt\r\n{}--alt\r\n{}--alt--\r\n",
-            part("text/plain; charset=utf-8", "", self.text.as_bytes()),
+            part("text/plain; charset=utf-8", "", marks::bare(&marks::typed(self.text)).as_bytes()),
             part("text/html; charset=utf-8", "", html.as_bytes())
         );
         if self.files.is_empty() {
@@ -164,7 +164,7 @@ struct Certs {
 
 impl Certs {
     fn new() -> Certs {
-        let (ring, now) = (Ring::new(), poczta_core::oauth::now());
+        let (ring, now) = (Ring::new(), betterletter_core::oauth::now());
         let year = 365 * 86_400;
         let make =
             |name: &str, email: &str, from: i64, vouched: bool, own: bool| ring.make(&Wish { name, email, kind: Kind::Curve(Curve::P256), usage: None, span: (from, from + 2 * year), vouched, own });
@@ -700,11 +700,11 @@ fn custom(server: &Fake, certs: &Certs) {
     put_raw(server, "Klienci", SEEN, &contract, certs.signed(&certs.helena, &contract, &contract.raw()));
 }
 
-/// What goes wrong with the servers, to see the app deal with it. The file `POCZTA_DEMO_TROUBLE` names has a line for each
+/// What goes wrong with the servers, to see the app deal with it. The file `BETTERLETTER_DEMO_TROUBLE` names has a line for each
 /// thing, `1 down`, `2 password`, `3 refuse somebody@example.org` or `4 broken UID FETCH`, and is read over and over.
 #[cfg(feature = "demo")]
 fn trouble(servers: Vec<Arc<Fake>>) {
-    let Some(file) = std::env::var_os("POCZTA_DEMO_TROUBLE") else { return };
+    let Some(file) = std::env::var_os("BETTERLETTER_DEMO_TROUBLE") else { return };
     std::thread::spawn(move || {
         let mut known = String::new();
         loop {
@@ -730,14 +730,14 @@ fn trouble(servers: Vec<Arc<Fake>>) {
 
 /// An engine over the sample accounts.
 #[cfg(feature = "demo")]
-pub fn engine(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, async_channel::Receiver<Event>)> {
+pub fn engine(home: &Path, settings: &Settings) -> betterletter_core::Result<(Engine, async_channel::Receiver<Event>)> {
     let (engine, news, servers) = start(home, settings)?;
     trouble(servers);
     Ok((engine, news))
 }
 
 /// The same with the servers in hand, one for each account. They are added once; a home that is used again keeps them.
-pub fn start(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, async_channel::Receiver<Event>, Vec<Arc<Fake>>)> {
+pub fn start(home: &Path, settings: &Settings) -> betterletter_core::Result<(Engine, async_channel::Receiver<Event>, Vec<Arc<Fake>>)> {
     type Fill = fn(&Fake, &Certs);
     let accounts: [(&str, &str, Provider, Fill); 4] = [
         (ANNA_ICLOUD, "iCloud", Provider::ICloud, icloud),
@@ -748,16 +748,16 @@ pub fn start(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, a
     let certs = Certs::new();
     let (engine, news) = Engine::open(home, Arc::new(secrets::Memory::default()), certs.ring.clone(), settings.apps(), settings.options())?;
     let number = |name: &str| std::env::var(name).ok().and_then(|number| number.parse::<u64>().ok());
-    let count = number("POCZTA_DEMO_ACCOUNTS").map_or(accounts.len(), |count| count as usize);
+    let count = number("BETTERLETTER_DEMO_ACCOUNTS").map_or(accounts.len(), |count| count as usize);
     // Milliseconds the servers take to answer anything, to see the app wait.
-    let slow = Duration::from_millis(number("POCZTA_DEMO_SLOW").unwrap_or(0));
+    let slow = Duration::from_millis(number("BETTERLETTER_DEMO_SLOW").unwrap_or(0));
     let mut servers = Vec::new();
     for (email, label, provider, fill) in accounts.into_iter().take(count) {
-        let server = Arc::new(Fake::start(email, "demo", EVERYTHING, (0, 0)).map_err(poczta_core::Error::from)?);
+        let server = Arc::new(Fake::start(email, "demo", EVERYTHING, (0, 0)).map_err(betterletter_core::Error::from)?);
         servers.push(server.clone());
         fill(&server, &certs);
         // A question nobody answered: the app brings it back when it has run for ten minutes.
-        if email == ANNA && std::env::var_os("POCZTA_DEMO_QUESTION").is_some() {
+        if email == ANNA && std::env::var_os("BETTERLETTER_DEMO_QUESTION").is_some() {
             let question = Mail {
                 from: "Anna Nowak <anna@nowak.example>",
                 to: "Zakład Stolarski <biuro@stolarz.example>",
@@ -785,7 +785,7 @@ pub fn start(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, a
             },
             &Kept::Password("demo".into()),
         )?;
-        if email == ANNA && std::env::var_os("POCZTA_DEMO_LIVE").is_some() {
+        if email == ANNA && std::env::var_os("BETTERLETTER_DEMO_LIVE").is_some() {
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(12));
                 put(
@@ -808,10 +808,10 @@ pub fn start(home: &Path, settings: &Settings) -> poczta_core::Result<(Engine, a
     Ok((engine, news, servers))
 }
 
-/// The address book of the demo. `POCZTA_DEMO_CONTACTS` says how the system stands to it: `open` (nobody has turned it
+/// The address book of the demo. `BETTERLETTER_DEMO_CONTACTS` says how the system stands to it: `open` (nobody has turned it
 /// on yet), `closed` or `none`.
 pub mod contacts {
-    use poczta_core::Address;
+    use betterletter_core::Address;
 
     use super::LAKE;
     use crate::contacts::{Access, Book, Group, Person, picture};
@@ -819,7 +819,7 @@ pub mod contacts {
     pub struct Listener;
 
     pub fn access() -> Access {
-        match std::env::var("POCZTA_DEMO_CONTACTS").as_deref() {
+        match std::env::var("BETTERLETTER_DEMO_CONTACTS").as_deref() {
             Ok("closed") => Access::Closed,
             Ok("none") => Access::None,
             _ => Access::Open,

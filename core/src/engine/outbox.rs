@@ -100,7 +100,7 @@ fn deliver(inner: &Arc<Inner>, mut draft: Draft) -> Result<()> {
     inner.store.remove_draft(draft.id)?;
     inner.drop_files(&draft);
     if let Err(error) = copy {
-        eprintln!("poczta: the sent message was not filed: {error}");
+        eprintln!("betterletter: the sent message was not filed: {error}");
     }
     inner.tell(account.id, Command::Do(Job::Upload));
     inner.emit(Event::Mail(account.id));

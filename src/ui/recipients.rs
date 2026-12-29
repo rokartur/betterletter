@@ -1,5 +1,6 @@
 //! A field of addresses: each one a pill, with the people the user knows offered while the next one is typed.
 
+use betterletter_core::{Address, address};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Backspace, Enter, Escape, IndentInline, InputEvent, InputState, MoveDown, MoveUp, OutdentInline};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
@@ -7,7 +8,6 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Address, address};
 
 use crate::contacts::{Contacts, Group};
 use crate::errors::explain;
@@ -384,7 +384,7 @@ impl Render for Recipients {
             let (field, menu_of) = (field.clone(), address.clone());
             let valid = address::valid(&address.email);
             // An address from outside the user's work stands out, where the settings say what is inside.
-            let foreign = !own.is_empty() && !is_own(&address.email, own);
+            let foreign = !own.is_empty() && !is_own(&address.email, own) && !Post::of(cx).read(cx).is_me(address);
             let (name, email) = (SharedString::from(address.display().to_string()), SharedString::from(address.email.clone()));
             h_flex()
                 .id(("recipient", at))

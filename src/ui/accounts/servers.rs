@@ -1,9 +1,9 @@
 //! The servers of an account as fields: found by the app, or typed by the user.
 
+use betterletter_core::{Protocol, Security, Server};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::{Protocol, Security, Server};
 
 use super::field;
 use crate::tr;
@@ -185,7 +185,7 @@ impl Render for ServerFields {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Protocol, Security};
+    use betterletter_core::{Protocol, Security};
 
     use super::{host, port};
 

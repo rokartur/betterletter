@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use betterletter_core::store::fold;
+use betterletter_core::{Address, Error, address};
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, Image, ImageFormat, ImageSource, Task};
-use poczta_core::store::fold;
-use poczta_core::{Address, Error, address};
 
 use crate::post::Post;
 use crate::settings::{self, Settings};
@@ -128,7 +128,7 @@ impl Contacts {
             let people: Vec<Address> = book.people.iter().flat_map(|person| person.emails.iter().map(|email| Address::new(&person.name, email.trim()))).collect();
             let groups: Vec<_> = book.groups.iter().map(|group| (group.name.clone(), group.people.clone())).collect();
             if let Err(error) = engine.set_known(&people, &groups) {
-                eprintln!("poczta: {error}");
+                eprintln!("betterletter: {error}");
             }
             (book, access)
         });
@@ -246,7 +246,7 @@ fn card(address: &Address) -> String {
 
 /// Opens the person as a card; the address book asks the user before it keeps it.
 pub fn add(address: &Address, cx: &App) -> Result<(), Error> {
-    let folder = std::env::temp_dir().join("Poczta");
+    let folder = std::env::temp_dir().join("BetterLetter");
     let path = folder.join(format!("{}.vcf", crate::ui::reader::file_name(address.display())));
     std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&path, card(address))).map_err(|error| Error::file(&path, error))?;
     crate::files::open(&path, cx);
@@ -255,7 +255,7 @@ pub fn add(address: &Address, cx: &App) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::Address;
+    use betterletter_core::Address;
 
     use super::{Group, begins, card, members, names, picture};
 

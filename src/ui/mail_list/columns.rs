@@ -6,13 +6,13 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
+use betterletter_core::{Place, Role as Purpose, Sort};
 use gpui_kit::base::{InteractiveElementExt as _, ResizeHandleRenderer, ResizeHandleState, resize_handle};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Place, Role as Purpose, Sort};
 
 use super::MailList;
 use crate::menus::sort_name;

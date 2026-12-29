@@ -200,7 +200,7 @@ struct OpenSsl(std::path::PathBuf);
 
 impl OpenSsl {
     fn new() -> OpenSsl {
-        let folder = std::env::temp_dir().join(format!("poczta-openssl-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+        let folder = std::env::temp_dir().join(format!("betterletter-openssl-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
         std::fs::create_dir_all(&folder).unwrap();
         OpenSsl(folder)
     }

@@ -1,6 +1,7 @@
 //! The pane around the messages: the top bar, the conversation as a column, and what stands there when several
 //! conversations are chosen.
 
+use betterletter_core::{MessageId, Raise, Role as Purpose};
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -8,7 +9,6 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{MessageId, Raise, Role as Purpose};
 
 use super::answers::Answer;
 use super::message::note;
@@ -67,7 +67,7 @@ impl Reader {
         }
         let none = self.chosen.is_empty();
         let role = self.role(cx);
-        let any = |test: fn(&poczta_core::Conversation) -> bool| self.chosen.iter().any(test);
+        let any = |test: fn(&betterletter_core::Conversation) -> bool| self.chosen.iter().any(test);
         let color = self.chosen.first().and_then(|conversation| conversation.color);
         let muted = !none && self.chosen.iter().all(|conversation| conversation.muted);
         let set = self.chosen.first().and_then(|conversation| conversation.remind);
@@ -191,6 +191,7 @@ impl Reader {
                             .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)))
                             .item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)))
                             .item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
+                            .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Box::new(keys::ShowOriginal)))
                             .item(item(tr!("command.source"), AppIcon::Code.into(), Box::new(keys::ShowSource)))
                     },
                 )),
@@ -354,7 +355,7 @@ impl Reader {
     /// What stands here when several conversations are chosen.
     pub(super) fn render_several(&self, cx: &mut Context<Reader>) -> AnyElement {
         let count = self.chosen.len();
-        let any = |test: fn(&poczta_core::Conversation) -> bool| self.chosen.iter().any(test);
+        let any = |test: fn(&betterletter_core::Conversation) -> bool| self.chosen.iter().any(test);
         let (unread, flagged) = (any(|line| line.unread), any(|line| line.color.is_some()));
         let usual = cx.global::<Settings>().flag;
         let role = self.role(cx);

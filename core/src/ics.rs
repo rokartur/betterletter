@@ -561,7 +561,7 @@ pub fn made(title: &str, place: &str, text: &str, start: When, end: Option<When>
         When::At(at) => format!("{name}:{}", utc(at)),
     };
     let mut lines = begun(None);
-    lines.extend(["BEGIN:VEVENT".into(), format!("UID:{id}@poczta"), format!("DTSTAMP:{}", utc(now)), time("DTSTART", start)]);
+    lines.extend(["BEGIN:VEVENT".into(), format!("UID:{id}@betterletter"), format!("DTSTAMP:{}", utc(now)), time("DTSTART", start)]);
     // A day ends with the next one begun.
     lines.extend(end.map(|end| time("DTEND", if let When::Day(day) = end { When::Day(day.tomorrow().unwrap_or(day)) } else { end })));
     for (name, value) in [("SUMMARY", title), ("LOCATION", place), ("DESCRIPTION", text)] {
@@ -579,7 +579,7 @@ pub fn method_of(file: &str) -> Option<&str> {
 }
 
 fn begun(method: Option<&str>) -> Vec<String> {
-    let mut lines = vec!["BEGIN:VCALENDAR".to_string(), "PRODID:-//Poczta//Poczta//EN".into(), "VERSION:2.0".into(), "CALSCALE:GREGORIAN".into()];
+    let mut lines = vec!["BEGIN:VCALENDAR".to_string(), "PRODID:-//BetterLetter//BetterLetter//EN".into(), "VERSION:2.0".into(), "CALSCALE:GREGORIAN".into()];
     lines.extend(method.map(|method| format!("METHOD:{method}")));
     lines
 }

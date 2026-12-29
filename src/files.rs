@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use betterletter_core::Error;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, Image, ImageFormat, PathPromptOptions, SharedString, Task, Window};
-use poczta_core::Error;
 
 use crate::keys;
 use crate::settings::Settings;
@@ -90,10 +90,10 @@ pub fn pick_new(name: &str, cx: &mut App) -> Task<Option<PathBuf>> {
     cx.spawn(async move |_| picked.await.ok().and_then(Result::ok).flatten())
 }
 
-/// The driver cannot reach into the system's panels: the file `POCZTA_PICK` names says line by line what they give.
+/// The driver cannot reach into the system's panels: the file `BETTERLETTER_PICK` names says line by line what they give.
 #[cfg(feature = "driver")]
 fn scripted() -> Option<Vec<PathBuf>> {
-    let picks = std::fs::read_to_string(std::env::var_os("POCZTA_PICK")?).ok()?;
+    let picks = std::fs::read_to_string(std::env::var_os("BETTERLETTER_PICK")?).ok()?;
     Some(picks.lines().map(PathBuf::from).collect())
 }
 
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_name_in_use_gets_a_number() {
-        let folder = std::env::temp_dir().join(format!("poczta-files-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-files-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         assert_eq!(free_path(&folder, "a.txt"), folder.join("a.txt"));
         std::fs::write(folder.join("a.txt"), "1").unwrap();

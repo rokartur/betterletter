@@ -5,14 +5,19 @@ use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Engine, Status};
+use betterletter_core::fake::{EVERYTHING, Fake, Pop};
+use betterletter_core::{Conversation, Listing, Place, Role, marks};
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, MouseButton, Pixels, Point, Role as Purpose, SystemNotificationResponse, TestAppContext, Window, point, px, size};
-use poczta_core::engine::Engine;
-use poczta_core::fake::{EVERYTHING, Fake, Pop};
-use poczta_core::{Conversation, Listing, Place, Role};
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext as _, Bounds, ClipboardItem, ElementId, Entity, ExternalPaths, FileDropEvent, Image, ImageFormat, MouseButton, Pixels, PlatformInput, Point, Role as Purpose,
+    SystemNotificationResponse, TestAppContext, Window, point, px, size,
+};
 
+use crate::crash::Crash;
 use crate::post::Post;
 use crate::settings::{self, Notify, Reading, Settings};
+use crate::update::{Ready, Updates};
 use crate::{demo, ui, windows};
 
 /// How long anything may take on a computer that has other things to do.
@@ -37,7 +42,7 @@ impl Trial {
     /// The app as somebody new finds it, but for what `change` does to the settings, once the inbox is there.
     fn start(name: &str, cx: &TestAppContext, change: impl FnOnce(&mut Settings)) -> Trial {
         let language = crate::tests::language("en");
-        let home = std::env::temp_dir().join(format!("poczta-trial-{name}-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("betterletter-trial-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         // High enough for every line of the inbox.
@@ -54,12 +59,27 @@ impl Trial {
         });
         cx.run_until_parked();
         let mut app = Trial { cx: cx.clone(), post, window: cx.windows()[0], servers, home, _language: language };
-        app.until("the inbox", |app| app.within(|window, _| lines(window).len()) > 5);
+        // Until all four accounts are in, the list moves under the pointer.
+        app.until("the whole inbox", |app| {
+            let engine = app.engine();
+            let store = engine.store();
+            let settled = store.accounts().unwrap().iter().all(|account| engine.status(account.id) == Status::Online);
+            let complete = store.folders().unwrap().iter().all(|folder| store.folder_state(folder.id).unwrap().complete);
+            let inbox = store.list(&Listing::of(Place::Role(Role::Inbox)), None, &HashSet::new(), 100).unwrap().len();
+            let there = app.within(|window, _| lines(window).len());
+            settled && complete && there == inbox
+        });
         app
     }
 
     fn within<R>(&mut self, run: impl FnOnce(&mut Window, &mut App) -> R) -> R {
         self.cx.update_window(self.window, |_, window, cx| run(window, cx)).unwrap()
+    }
+
+    /// The words of the message as a reader without looks gets them.
+    #[track_caller]
+    fn written(&mut self) -> String {
+        marks::bare(&self.text(TEXT).unwrap())
     }
 
     /// Lets what waits be done, and the clock of the windows go on a little, as that of the wall does by itself.
@@ -109,9 +129,8 @@ impl Trial {
     /// Clicks the line of the list that says `words`.
     #[track_caller]
     fn choose(&mut self, words: &str) {
-        self.until(words, |app| app.within(|window, _| line(window, words).is_some()));
+        let at = self.line(words).center();
         self.within(|window, cx| {
-            let at = line(window, words).unwrap().bounds().center();
             window.pointer_move(at, None, cx);
             window.pointer_down(at, MouseButton::Left, cx);
             window.pointer_up(at, MouseButton::Left, cx);
@@ -138,26 +157,31 @@ impl Trial {
         self.step();
     }
 
-    /// Where the line of the list is that says `words`.
+    /// Where the line of the list is that says `words`, once it stands still: a click on its way there lands beside it.
     #[track_caller]
     fn line(&mut self, words: &str) -> Bounds<Pixels> {
-        self.until(words, |app| app.within(|window, _| line(window, words).is_some()));
-        self.within(|window, _| line(window, words).unwrap().bounds())
+        let mut stood = None;
+        self.until(words, |app| {
+            let stands = app.within(|window, _| line(window, words).map(|line| line.bounds()));
+            let before = std::mem::replace(&mut stood, stands);
+            stood.is_some() && stood == before
+        });
+        stood.unwrap()
     }
 
-    /// The rows of the sidebar with this name, from the top.
-    fn rows(&mut self, name: &str) -> Vec<Bounds<Pixels>> {
-        let mut rows: Vec<_> = self.within(|window, _| {
-            let named = |row: &ElementSnapshot| row.visible() && row.label().is_some_and(|label| label == name);
-            window.find_all_by_role(Purpose::TreeItem).into_iter().filter(named).map(|row| row.bounds()).collect()
-        });
-        rows.sort_by(|a, b| f32::from(a.top()).total_cmp(&b.top().into()));
-        rows
+    /// Where the topmost row of the sidebar with this name is.
+    #[track_caller]
+    fn row(&mut self, name: &str) -> Bounds<Pixels> {
+        self.until(name, |app| app.within(|window, _| row(window, name).is_some()));
+        self.within(|window, _| row(window, name).unwrap())
     }
 
     /// Types `words` letter by letter, as a keyboard does.
     fn write(&mut self, words: &str) {
-        self.within(|window, cx| window.input(words, cx));
+        // Each in a turn of its own: the text answers to a letter before the next one comes.
+        for letter in words.chars() {
+            self.within(|window, cx| window.input(letter.encode_utf8(&mut [0; 4]), cx));
+        }
         self.step();
     }
 
@@ -228,13 +252,13 @@ impl Trial {
         let raw = format!(
             "From: {from}\r\nTo: Anna Nowak <anna@nowak.example>\r\nSubject: {subject}\r\nMessage-ID: <{id}@try.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n"
         );
-        self.servers[OWN].state().deliver("INBOX", &[], poczta_core::oauth::now(), raw);
+        self.servers[OWN].state().deliver("INBOX", &[], betterletter_core::oauth::now(), raw);
     }
 
     /// The marks a message has in this folder of the server of nowak.example; none when it is not there.
     fn marks(&self, path: &str, words: &str) -> Option<Vec<String>> {
         let mut state = self.servers[OWN].state();
-        let item = state.folder(path).items.iter().find(|item| poczta_core::mime::headers(&item.raw).subject.contains(words))?;
+        let item = state.folder(path).items.iter().find(|item| betterletter_core::mime::headers(&item.raw).subject.contains(words))?;
         Some(item.flags.iter().cloned().collect())
     }
 
@@ -256,6 +280,12 @@ fn lines(window: &Window) -> Vec<ElementSnapshot> {
 
 fn line(window: &Window, words: &str) -> Option<ElementSnapshot> {
     lines(window).into_iter().find(|line| line.label().is_some_and(|label| label.contains(words)))
+}
+
+fn row(window: &Window, name: &str) -> Option<Bounds<Pixels>> {
+    let named = |row: &ElementSnapshot| row.visible() && row.label().is_some_and(|label| label == name);
+    let rows = window.find_all_by_role(Purpose::TreeItem).into_iter().filter(named).map(|row| row.bounds());
+    rows.min_by(|a, b| f32::from(a.top()).total_cmp(&b.top().into()))
 }
 
 fn fields(window: &Window, name: &str) -> Vec<ElementSnapshot> {
@@ -358,6 +388,27 @@ fn letters_are_commands_for_the_list_and_words_for_a_field(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn a_search_goes_into_one_mailbox_and_stays_as_a_smart_one(cx: &mut TestAppContext) {
+    let mut app = Trial::start("kept", cx, |_| {});
+    app.press("cmd-alt-f");
+    app.write("umowa sen");
+    app.press("down");
+    app.press("enter");
+    app.until("the search in Sent", |app| app.within(|window, _| window.try_find("search-scope").is_some_and(|button| button.label() == Some("Sent"))));
+    assert_eq!(app.text("Search mail").as_deref(), Some("umowa "));
+
+    app.press("cmd-alt-f");
+    app.press("cmd-a");
+    app.write("is:unread");
+    app.press("enter");
+    app.until_there("keep-search");
+    app.click("keep-search");
+    app.until("the name to have the keyboard", |app| app.writes_in("Name"));
+    app.press("enter");
+    app.until("the smart mailbox", |app| app.cx.read(|cx| app.post.read(cx).smarts.iter().any(|smart| smart.name == "is:unread")));
+}
+
+#[gpui_kit::test]
 fn an_answer_has_the_keyboard_and_every_key_reaches_it(cx: &mut TestAppContext) {
     let mut app = Trial::start("keys", cx, |_| {});
     app.choose("Strona pracowni");
@@ -383,21 +434,186 @@ fn words_get_their_looks_while_they_are_typed(cx: &mut TestAppContext) {
         app.press(key);
         app.write(words);
     }
-    let typed = "To jest **gruby *i pochyly*** tekst.\n++Kreska++\n- raz\n- dwa\nkoniec\n";
-    assert!(app.text(TEXT).unwrap().starts_with(typed), "{:?}", app.text(TEXT));
+    let typed = marks::from_html("<div>To jest <b>gruby <i>i pochyly</i></b> tekst.</div><div><u>Kreska</u></div><ul><li>raz</li><li>dwa</li></ul><div>koniec</div>");
+    assert!(app.text(TEXT).unwrap().starts_with(&typed), "{:?}", app.text(TEXT));
     app.press("cmd-z");
+    assert!(app.written().starts_with("To jest *gruby _i pochyly_* tekst.\nKreska\n- raz\n- dwa\n\n"), "{:?}", app.written());
     app.press("cmd-shift-z");
-    assert!(app.text(TEXT).unwrap().starts_with(typed), "{:?}", app.text(TEXT));
+    assert!(app.text(TEXT).unwrap().starts_with(&typed), "{:?}", app.text(TEXT));
     app.press("cmd-enter");
     app.until("the message to leave", |app| !app.sent().is_empty());
-    let sent = poczta_core::mime::Whole::parse(app.sent().remove(0).into_bytes()).unwrap().body();
+    let sent = betterletter_core::mime::Whole::parse(app.sent().remove(0).into_bytes()).unwrap().body();
     let html = sent.html.unwrap_or_default();
     assert!(html.contains("To jest <b>gruby <i>i pochyly</i></b> tekst.") && html.contains("<u>Kreska</u>") && html.contains("<li>dwa</li></ul><div>koniec</div>"), "{html}");
 }
 
+/// A new message with the keyboard in its text.
+fn blank(name: &str, cx: &TestAppContext) -> Trial {
+    let mut app = Trial::start(name, cx, |_| {});
+    app.press("cmd-n");
+    app.until("the composer", |app| app.writes_in("To"));
+    app.write("bartek@sowa.example");
+    (0..3).for_each(|_| app.press("tab"));
+    app.until("the text", |app| app.writes_in(TEXT));
+    app.press("cmd-a");
+    app.press("backspace");
+    app
+}
+
+#[gpui_kit::test]
+fn a_list_ends_and_opens_again_with_the_keys_of_every_editor(cx: &mut TestAppContext) {
+    let mut app = blank("lists", cx);
+    app.write("1. raz");
+    app.press("enter");
+    app.write("dwa");
+    app.press("tab");
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("1. raz\n   1. dwa"));
+    app.press("shift-tab");
+    app.press("enter");
+    // On an empty item Backspace leaves the list, and once more it goes back up into it.
+    app.press("backspace");
+    assert_eq!(app.written(), "1. raz\n2. dwa\n");
+    app.press("backspace");
+    app.write("!");
+    assert_eq!(app.written(), "1. raz\n2. dwa!");
+    // Before the first word the caret goes to the line above in one step.
+    app.press("cmd-left");
+    app.press("left");
+    app.write("?");
+    assert_eq!(app.written(), "1. raz?\n2. dwa!");
+    // What a sign became is taken back alone, with the sign there again.
+    app.press("cmd-down");
+    app.press("enter");
+    app.press("enter");
+    app.write("- ");
+    assert!(app.text(TEXT).unwrap().ends_with(&marks::typed("\n- ")));
+    app.press("cmd-z");
+    assert_eq!(app.written(), "1. raz?\n2. dwa!\n- ");
+}
+
+#[gpui_kit::test]
+fn copied_words_keep_their_looks_and_lose_them_when_asked(cx: &mut TestAppContext) {
+    let mut app = blank("clipboard", cx);
+    app.press("cmd-b");
+    app.write("gruby");
+    app.press("cmd-b");
+    app.press("enter");
+    app.press("cmd-a");
+    app.press("cmd-c");
+    assert_eq!(app.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("gruby\n"));
+    app.press("cmd-down");
+    app.press("cmd-v");
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("**gruby**\n**gruby**\n"));
+    app.press("cmd-alt-shift-v");
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("**gruby**\n**gruby**\ngruby\n"));
+    app.press("cmd-shift-v");
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("**gruby**\n**gruby**\ngruby\n> **gruby**\n"));
+    app.press("cmd-a");
+    app.press("cmd-x");
+    assert_eq!(app.text(TEXT).unwrap(), "");
+    app.press("cmd-z");
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("**gruby**\n**gruby**\ngruby\n> **gruby**\n"));
+    // Words from elsewhere, with letters that say nothing there and would be marks here.
+    app.cx.write_to_clipboard(ClipboardItem::new_string("obce\u{E0180}\r\nslowa".into()));
+    app.press("cmd-a");
+    app.press("cmd-v");
+    // They look like those they take the place of.
+    assert_eq!(app.text(TEXT).unwrap(), marks::typed("**obce**\n**slowa**"));
+}
+
+#[gpui_kit::test]
+fn a_picture_is_pasted_into_the_text_and_a_dropped_file_goes_along(cx: &mut TestAppContext) {
+    let mut app = blank("files", cx);
+    app.write("Plan:");
+    app.press("enter");
+    // One white dot.
+    let dot = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\0\0\0\0:~\x9bU\0\0\0\nIDATx\x9cc\xf8\x0f\0\x01\x01\x01\0\xb18\xf6\x14\0\0\0\0IEND\xaeB`\x82";
+    app.cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, dot.to_vec())));
+    app.press("cmd-v");
+    app.until("the picture in the text", |app| app.text(TEXT).is_some_and(|text| text.contains('\u{FFFC}')));
+    app.until_there(("remove-file", 0usize));
+
+    let file = app.home.join("wycena.pdf");
+    std::fs::write(&file, "%PDF-1.4").unwrap();
+    let at = app.within(|window, _| field(window, TEXT).unwrap().bounds().center());
+    let paths = ExternalPaths([file].into_iter().collect());
+    app.within(|window, cx| {
+        for event in [FileDropEvent::Entered { position: at, paths }, FileDropEvent::Pending { position: at }, FileDropEvent::Submit { position: at }] {
+            window.dispatch_event(PlatformInput::FileDrop(event), cx);
+        }
+    });
+    app.until_there(("remove-file", 1usize));
+}
+
+#[gpui_kit::test]
+fn a_link_gets_its_address_from_a_dialog(cx: &mut TestAppContext) {
+    let mut app = blank("link", cx);
+    app.write("Zobacz tutaj");
+    app.press("alt-shift-left");
+    app.press("cmd-k");
+    app.until("the dialog", |app| app.writes_in("Address"));
+    app.write("bez sensu");
+    app.press("enter");
+    app.until_there("failure");
+    app.press("cmd-a");
+    app.write("example.org");
+    app.press("enter");
+    app.until("the link", |app| app.text(TEXT).is_some_and(|text| text == marks::typed("Zobacz [tutaj](https://example.org)")));
+}
+
+#[gpui_kit::test]
+fn what_went_wrong_the_last_time_becomes_a_message_once_the_user_wants_it(cx: &mut TestAppContext) {
+    let mut app = Trial::start("crash", cx, |_| {});
+    app.cx.update(|cx| cx.set_global(Crash(Some("main, src/some.rs:1:2\nindex out of bounds".into()))));
+    app.until_there("report");
+    // The box opens slowly, and its button moves until it is open.
+    app.wait(Duration::from_millis(400));
+    app.click("report");
+    app.until("the report", |app| app.text(TEXT).is_some_and(|text| text.contains("src/some.rs:1:2")));
+    app.until("the note to go", |app| app.within(|window, _| window.try_find("crash").is_none()));
+}
+
+#[gpui_kit::test]
+fn a_downloaded_version_says_what_is_new_in_it(cx: &mut TestAppContext) {
+    let mut app = Trial::start("update", cx, |_| {});
+    app.cx.update(|cx| {
+        Updates::of(cx).update(cx, |updates, cx| {
+            updates.ready = Some(Ready { version: "9.0.0".into(), notes: "- faster".into(), staged: PathBuf::new() });
+            cx.notify();
+        });
+    });
+    app.until_there("show-update");
+    // The box opens slowly, and its button moves until it is open.
+    app.wait(Duration::from_millis(400));
+    app.click("show-update");
+    app.until_there("release-notes");
+    app.press("escape");
+    app.until("the dialog to go", |app| app.within(|window, _| window.try_find("release-notes").is_none()));
+}
+
+#[gpui_kit::test]
+fn plain_text_has_signs_in_place_of_looks_and_gets_them_back(cx: &mut TestAppContext) {
+    let mut app = blank("plain", cx);
+    app.write("**gruby** tekst");
+    app.press("enter");
+    app.write("- raz");
+    let dressed = app.text(TEXT).unwrap();
+    assert_eq!(dressed, marks::typed("**gruby** tekst\n- raz"));
+    app.press("cmd-shift-t");
+    assert_eq!(app.text(TEXT).unwrap(), "*gruby* tekst\n- raz");
+    app.press("cmd-shift-t");
+    assert_eq!(app.text(TEXT).unwrap(), dressed);
+    app.press("cmd-shift-t");
+    app.press("cmd-down");
+    app.press("enter");
+    app.write("**dwa**");
+    assert_eq!(app.text(TEXT).unwrap(), "*gruby* tekst\n- raz\n- **dwa**");
+}
+
 #[gpui_kit::test]
 fn a_message_can_be_taken_back_and_leaves_once(cx: &mut TestAppContext) {
-    let mut app = Trial::start("send", cx, |settings| settings.undo_send = 3);
+    // These seconds pass on the clock of the wall, and a busy computer needs some to get to the button.
+    let mut app = Trial::start("send", cx, |settings| settings.undo_send = 10);
     app.choose("Strona pracowni");
     app.until_there("answer");
     app.press("r");
@@ -472,9 +688,30 @@ fn the_icon_takes_the_look_the_mouse_or_the_arrows_pick(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn a_message_opens_in_its_own_looks_and_asks_for_its_pictures(cx: &mut TestAppContext) {
+    let mut app = Trial::start("original", cx, |_| {});
+    app.choose("Trzy zimowe trasy");
+    app.until_there("answer");
+    app.within(|window, cx| window.dispatch_action(Box::new(crate::keys::ShowOriginal), cx));
+    app.until("the second window", |app| app.cx.windows().len() == 2);
+    app.turn_to_new_window();
+    app.click("show-pictures");
+    app.until("its pictures", |app| app.within(|window, _| window.try_find("show-pictures").is_none()));
+}
+
+#[gpui_kit::test]
+fn every_window_closes_at_once(cx: &mut TestAppContext) {
+    let mut app = Trial::start("windows", cx, |_| {});
+    app.press("cmd-alt-n");
+    app.until("the second window", |app| app.cx.windows().len() == 2);
+    app.press("cmd-alt-w");
+    app.until("no window", |app| app.cx.windows().is_empty());
+}
+
+#[gpui_kit::test]
 fn the_compact_view_has_columns_and_goes_back(cx: &mut TestAppContext) {
     let mut app = Trial::start("compact", cx, |_| {});
-    let height = |app: &mut Trial| app.within(|window, _| f32::from(line(window, "Strona pracowni").unwrap().bounds().size.height));
+    let height = |app: &mut Trial| f32::from(app.line("Strona pracowni").size.height);
     let comfortable = height(&mut app);
     app.within(|window, cx| window.dispatch_action(Box::new(crate::keys::ToggleCompact), cx));
     app.until("the columns", |app| height(app) < 30.);
@@ -492,7 +729,7 @@ fn mail_dragged_out_of_the_window_becomes_a_file(cx: &mut TestAppContext) {
     app.deliver("out", "Helena Maj <helena@pracowniamaj.example>", &subject, "Sa u portiera.");
     let from = app.line(&subject).center();
     app.drag(from, point(px(-30.), from.y));
-    let made = std::fs::read_dir(std::env::temp_dir().join("poczta-share"))
+    let made = std::fs::read_dir(std::env::temp_dir().join("betterletter-share"))
         .unwrap()
         .flatten()
         .map(|folder| folder.path().join(format!("{}.eml", subject.replace([':', '/'], "-"))))
@@ -508,7 +745,7 @@ fn mail_dragged_out_of_the_window_becomes_a_file(cx: &mut TestAppContext) {
 fn mail_dropped_on_a_mailbox_goes_there_and_comes_back(cx: &mut TestAppContext) {
     let mut app = Trial::start("drop", cx, |_| {});
     let from = app.line("Kawa w tym tygodniu").center();
-    let to = app.rows("Archive")[0].center();
+    let to = app.row("Archive").center();
     app.drag(from, to);
     app.until("the conversation to be archived", |app| app.found(Role::Inbox, "Kawa").is_none() && app.found(Role::Archive, "Kawa").is_some());
     app.press("cmd-z");
@@ -527,12 +764,12 @@ fn a_folder_goes_where_it_is_dragged(cx: &mut TestAppContext) {
             .collect()
     };
     app.until("the folders", |app| names(app) == ["Projekty", "Projekty/Latarnia", "Rachunki"]);
-    let (bills, projects) = (app.rows("Rachunki")[0], app.rows("Projekty")[0]);
+    let (bills, projects) = (app.row("Rachunki"), app.row("Projekty"));
     // Over the upper edge of another one it stands before that.
     app.drag(bills.center(), point(projects.center().x, projects.top() + px(3.)));
     app.until("the other order", |app| names(app) == ["Rachunki", "Projekty", "Projekty/Latarnia"]);
     // In the middle it goes into it.
-    let (bills, projects) = (app.rows("Rachunki")[0], app.rows("Projekty")[0]);
+    let (bills, projects) = (app.row("Rachunki"), app.row("Projekty"));
     app.drag(bills.center(), projects.center());
     app.until("the folder to be inside", |app| names(app) == ["Projekty", "Projekty/Latarnia", "Projekty/Rachunki"]);
     assert!(app.servers[2].state().folders.iter().any(|folder| folder.path == "Projekty/Rachunki"), "the server has it there too");

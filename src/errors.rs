@@ -1,6 +1,6 @@
 //! What went wrong, in the user's language.
 
-use poczta_core::{Distrust, Error, Reason, Said, Trouble};
+use betterletter_core::{Distrust, Error, Reason, Said, Trouble};
 use rust_i18n::t;
 
 /// What went wrong, and what the user can do about it.

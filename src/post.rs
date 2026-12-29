@@ -6,10 +6,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Engine, Event, Status, Task as Work, TaskState};
+use betterletter_core::marks;
+use betterletter_core::store::Sender;
+use betterletter_core::{
+    Account, AccountId, Address, Category, Color, Conversation, Draft, DraftState, Error, Folder, FolderId, MessageId, Outgoing, Place, Role, Seal, Signature, Signing, Smart, SmartId,
+};
 use gpui_kit::{ActivityGuard, App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
-use poczta_core::engine::{Engine, Event, Status, Task as Work, TaskState};
-use poczta_core::store::Sender;
-use poczta_core::{Account, AccountId, Address, Category, Color, Conversation, Draft, DraftState, Error, Folder, FolderId, MessageId, Outgoing, Place, Role, Seal, Signature, Signing, Smart, SmartId};
 use rust_i18n::t;
 
 use crate::menus;
@@ -140,8 +143,8 @@ impl Post {
 
     pub fn reload(&mut self, cx: &mut Context<Post>) {
         let store = self.engine.store();
-        fn read<T: Default>(read: poczta_core::Result<T>) -> T {
-            read.inspect_err(|error| eprintln!("poczta: {error}")).unwrap_or_default()
+        fn read<T: Default>(read: betterletter_core::Result<T>) -> T {
+            read.inspect_err(|error| eprintln!("betterletter: {error}")).unwrap_or_default()
         }
         self.known = read(store.accounts());
         self.accounts = self.known.iter().filter(|account| !account.off && !account.is_local()).cloned().collect();
@@ -159,7 +162,7 @@ impl Post {
     /// macOS slows down an app that shows nothing, its timers too. What was just sent or is being fetched must not wait
     /// for the user to look at the window again.
     fn stay_awake(&mut self, cx: &App) {
-        let soon = poczta_core::oauth::now() + SOON;
+        let soon = betterletter_core::oauth::now() + SOON;
         let leaving = self.outbox.iter().any(|mail| match mail.state {
             DraftState::Sending => true,
             DraftState::Queued(at) => at <= soon,
@@ -203,7 +206,7 @@ impl Post {
                             cx.notify();
                         }
                     }
-                    Err(error) => eprintln!("poczta: {error}"),
+                    Err(error) => eprintln!("betterletter: {error}"),
                 }
                 if std::mem::take(&mut post.recount) {
                     post.count_again(cx);
@@ -375,7 +378,7 @@ impl Post {
 
     /// Messages that wait longer than the undo takes, or did not go out: worth a line in the sidebar.
     pub fn stuck(&self, cx: &App) -> usize {
-        let soon = poczta_core::oauth::now() + i64::from(cx.global::<Settings>().undo_send) + 1;
+        let soon = betterletter_core::oauth::now() + i64::from(cx.global::<Settings>().undo_send) + 1;
         self.outbox
             .iter()
             .filter(|outgoing| match outgoing.state {
@@ -422,13 +425,13 @@ impl Post {
             Signing::InOrder(at) => {
                 let moved = Account { signing: Signing::InOrder((at + 1) % count), ..account.clone() };
                 if let Err(error) = self.engine.update_account(&moved, None) {
-                    eprintln!("poczta: {error}");
+                    eprintln!("betterletter: {error}");
                 }
                 at % count
             }
             Signing::Random => jiff::Timestamp::now().subsec_nanosecond() as usize / 1000 % count,
         };
-        account.signatures.get(at).filter(|signature| !signature.text.trim().is_empty()).cloned()
+        account.signatures.get(at).filter(|signature| !marks::strip(&signature.text).trim().is_empty()).cloned()
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
-name = "poczta-core"
-description = "The mail engine of Poczta: IMAP, SMTP, account discovery, OAuth and the local store. No UI."
+name = "betterletter-core"
+description = "The mail engine of BetterLetter: IMAP, SMTP, account discovery, OAuth and the local store. No UI."
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"

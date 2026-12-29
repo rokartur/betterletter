@@ -3,12 +3,12 @@
 
 use std::time::Duration;
 
+use betterletter_core::engine::Means;
+use betterletter_core::{Address, Draft, Error};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Means;
-use poczta_core::{Address, Draft, Error};
 
 use super::Composer;
 use crate::settings::Settings;
@@ -176,9 +176,9 @@ impl Composer {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::engine::Means;
-    use poczta_core::fake::Ring;
-    use poczta_core::{Address, Error, Reason};
+    use betterletter_core::engine::Means;
+    use betterletter_core::fake::Ring;
+    use betterletter_core::{Address, Error, Reason};
 
     use super::obstacle;
 

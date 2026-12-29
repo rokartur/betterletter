@@ -1,8 +1,8 @@
 //! The menu bar. macOS shows it at the top of the screen; elsewhere the keys and the palette do its work.
 
+use betterletter_core::{Color, Sort};
 use gpui_kit::component::input;
 use gpui_kit::{App, Global, Menu, MenuItem, OsAction, SystemMenuType};
-use poczta_core::{Color, Sort};
 
 use crate::keys::*;
 use crate::post::Post;
@@ -78,8 +78,9 @@ fn menus(cx: &App) -> Vec<Menu> {
             .chain([MenuItem::separator(), MenuItem::action(tr!("list.unflag"), SetFlag(None))]),
     );
     vec![
-        Menu::new("Poczta").items([
+        Menu::new("BetterLetter").items([
             MenuItem::action(tr!("menu.about"), About),
+            MenuItem::action(tr!("command.updates"), CheckForUpdates),
             MenuItem::separator(),
             MenuItem::action(tr!("command.settings"), OpenSettings),
             MenuItem::action(tr!("command.add_account"), AddAccount),
@@ -119,6 +120,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::os_action(tr!("menu.cut"), input::Cut, OsAction::Cut),
             MenuItem::os_action(tr!("menu.copy"), input::Copy, OsAction::Copy),
             MenuItem::os_action(tr!("menu.paste"), input::Paste, OsAction::Paste),
+            MenuItem::action(tr!("command.paste_bare"), PasteBare),
             MenuItem::action(tr!("command.paste_quoted"), PasteQuoted),
             MenuItem::os_action(tr!("menu.select_all"), input::SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
@@ -156,6 +158,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(tr!("command.previous_message"), PreviousMessage),
             MenuItem::action(tr!("command.pictures"), ShowPictures),
             MenuItem::action(tr!("command.headers"), ShowHeaders),
+            MenuItem::action(tr!("command.original"), ShowOriginal),
             MenuItem::action(tr!("command.source"), ShowSource),
             MenuItem::separator(),
             MenuItem::action(tr!("command.cc"), ToggleCc),
@@ -254,7 +257,12 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(tr!("command.activity"), ShowActivity),
             MenuItem::action(tr!("command.connection"), CheckConnection),
         ]),
-        Menu::new(tr!("menu.help")).items([MenuItem::action(tr!("command.palette"), CommandPalette), MenuItem::action(tr!("command.shortcuts"), ShowShortcuts)]),
+        Menu::new(tr!("menu.help")).items([
+            MenuItem::action(tr!("command.palette"), CommandPalette),
+            MenuItem::action(tr!("command.shortcuts"), ShowShortcuts),
+            MenuItem::separator(),
+            MenuItem::action(tr!("command.report"), ReportProblem),
+        ]),
     ]
 }
 

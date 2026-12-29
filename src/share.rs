@@ -10,7 +10,7 @@ pub const HERE: bool = cfg!(target_os = "macos");
 /// A new folder for files that are made only to be handed over. The system clears it in its own time.
 pub fn folder() -> std::io::Result<PathBuf> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let folder = std::env::temp_dir().join("poczta-share").join(format!("{:x}", now.as_micros()));
+    let folder = std::env::temp_dir().join("betterletter-share").join(format!("{:x}", now.as_micros()));
     std::fs::create_dir_all(&folder)?;
     Ok(folder)
 }

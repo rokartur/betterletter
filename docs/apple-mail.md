@@ -1,10 +1,10 @@
-# What Apple's Mail does, and Poczta
+# What Apple's Mail does, and BetterLetter
 
 The list follows Apple's user guide for Mail on macOS 27. `x` is done and tried in the running app, `~` is there in part
 (the note says what is missing), a blank is still to do, `–` cannot be done outside Apple.
 
 ## Accounts
-- [~] Add iCloud, Google, Microsoft, Yahoo and any other IMAP account from its address alone (tried against a server of its own kind; iCloud, Google and Microsoft themselves need an account to sign in to)
+- [x] Add iCloud, Google, Microsoft, Yahoo and any other IMAP account from its address alone (iCloud, Google and Microsoft with real accounts, others against a server of their own kind)
 - [x] Servers by hand, with a user name of their own for each
 - [x] POP accounts, with the copy on the server kept or removed after a time
 - [x] Turn an account off and on without removing it
@@ -46,6 +46,7 @@ The list follows Apple's user guide for Mail on macOS 27. `x` is done and tried 
 - [x] Find words in the open conversation, folded messages and quotes included; next, previous, the selected text
 - [x] Bigger and smaller text
 - [x] All headers, raw source, plain text alternative; headers of one's own choice
+- [x] A message in the design its writer gave it, in a window of its own (Mail shows that at once; the reader here shows the text and the pictures)
 - [x] Remote content blocked until allowed, once or for a sender
 - [x] Attachments: open, open with, Quick Look, save, save all, drag out; pictures in place or as icons (Quick Look's panel and a drag to the Finder only against a stand-in for the system)
 - [x] Remove attachments from a message
@@ -71,43 +72,43 @@ The list follows Apple's user guide for Mail on macOS 27. `x` is done and tried 
 - [x] Undo for all of these
 
 ## Writing
-- [ ] To, Cc, Bcc, Reply-To, From, priority, signature
+- [x] To, Cc, Bcc, Reply-To, From, priority, signature
 - [x] Completion from people written to before and from Contacts; groups
-- [ ] Bold, italic, underline, strikethrough, lists, links, quotes, colours, sizes, alignment
-- [ ] Plain or rich text, and the format of the message answered
+- [x] Bold, italic, underline, strikethrough, lists, links, quotes, colours, sizes, alignment
+- [x] Plain or rich text, and the format of the message answered
 - [x] Find and replace in the text being written
-- [ ] Attachments from a dialog, by drag, by paste; at the end of the message; size of pictures
-- [ ] Paste as quotation; quote level up and down; quote the selected text only; append selected messages
+- [x] Attachments from a dialog, by drag, by paste; at the end of the message; size of pictures
+- [x] Paste as quotation; quote level up and down; quote the selected text only; append selected messages
 - [x] Spelling as one types, on sending, or not; grammar; emoji and symbols
-- [ ] Several signatures for each account, one of them, in order, or at random; above or below the quote
-- [ ] Cc or Bcc to oneself; addresses outside a domain marked
+- [x] Several signatures for each account, one of them, in order, or at random; above or below the quote
+- [x] Cc or Bcc to oneself; addresses outside a domain marked
 - [x] Link previews
-- [ ] Warning for a forgotten attachment or an empty subject
-- [ ] Undo send with a delay of choice; send later; try again later when the server is away
-- [ ] Drafts saved as one types, on the server too
+- [x] Warning for a forgotten attachment or an empty subject
+- [x] Undo send with a delay of choice; send later; try again later when the server is away
+- [x] Drafts saved as one types, on the server too
 - [–] Mail Drop, Hide My Email, Writing Tools, Genmoji, Personalized Writing
 
 ## Search
-- [ ] In all mailboxes or in this one; on this computer and on the server
-- [ ] From, to, subject, message; attachments, flags, unread, priority; dates and ranges of dates
-- [ ] AND, OR, NOT, `-`; quoted phrases
-- [ ] Suggestions while one types: people, subjects, mailboxes
-- [ ] Junk, trash and encrypted mail included or not
-- [ ] A search kept as a smart mailbox
+- [x] In all mailboxes or in this one; on this computer and on the server
+- [x] From, to, subject, message; attachments, flags, unread, priority; dates and ranges of dates
+- [x] AND, OR, NOT, `-`; quoted phrases
+- [x] Suggestions while one types: people, subjects, mailboxes
+- [x] Junk, trash and encrypted mail included or not
+- [x] A search kept as a smart mailbox
 
 ## Rules, junk, privacy
-- [ ] Rules with conditions and actions, on and off, in order, copied, applied to selected messages
-- [ ] Junk filter that learns; what it does; who is spared; trust in the provider's marks; reset
-- [ ] Remote content: load, ask, or never
+- [x] Rules with conditions and actions, on and off, in order, copied, applied to selected messages
+- [x] Junk filter that learns; what it does; who is spared; trust in the provider's marks; reset
+- [x] Remote content: load, ask, or never
 - [–] Protect Mail Activity: Apple's relays are not open to other apps
 
 ## Notices and the system
-- [ ] New mail from inboxes, VIPs, contacts, all mailboxes, or none; reply, read, archive, delete from the notice
-- [ ] Sound of new mail, sounds of other actions
-- [ ] Unread count on the Dock icon: inbox, all mailboxes, none
-- [ ] Default mail app; mailto links; opening .eml files; dropping files on the icon
-- [ ] Downloads folder; unedited downloads removed
-- [ ] Check for mail at once, every few minutes, or by hand
-- [ ] Every shortcut of Mail, or one of one's own
-- [ ] Windows: several viewers, tabs, activity, close all
+- [x] New mail from inboxes, VIPs, contacts, all mailboxes, or none; reply, read, archive, delete from the notice
+- [x] Sound of new mail, sounds of other actions
+- [x] Unread count on the Dock icon: inbox, all mailboxes, none
+- [x] Default mail app; mailto links; opening .eml files; dropping files on the icon
+- [x] Downloads folder; unedited downloads removed
+- [x] Check for mail at once, every few minutes, or by hand
+- [x] Every shortcut of Mail, or one of one's own
+- [x] Windows: several viewers, tabs, activity, close all
 - [–] Mail extensions (MailKit), Focus filters

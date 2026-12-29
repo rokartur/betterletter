@@ -169,7 +169,7 @@ impl Inner {
                 None if !certs.first().is_some_and(|cert| cert.is_for(&message.from.email)) => Standing::Another,
                 None => {
                     if let Err(error) = self.store.keep_certificates(&message.from.email, &certs) {
-                        eprintln!("poczta: the certificate of a sender was not kept: {error}");
+                        eprintln!("betterletter: the certificate of a sender was not kept: {error}");
                     }
                     Standing::Good
                 }

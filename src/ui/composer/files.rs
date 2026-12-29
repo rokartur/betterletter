@@ -2,15 +2,14 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::component::input::EditorState;
+use betterletter_core::engine::Engine;
+use betterletter_core::{Attached, AttachmentId, Draft, Error, MessageId, compose, marks};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Engine;
-use poczta_core::{Attached, AttachmentId, Draft, Error, MessageId, compose};
 use rust_i18n::t;
 
 use super::cards::{self, is_of_card};
@@ -34,20 +33,14 @@ impl Coming {
     }
 }
 
-/// Whether typed text shows the picture `cid`.
+/// Whether a text shows the picture `cid`.
 pub(super) fn is_in_text(text: &str, cid: &str) -> bool {
-    text.contains(&format!("](cid:{cid})"))
+    marks::pictures(text).iter().any(|(_, picture)| picture.cid == cid)
 }
 
 /// The same for the HTML of a quoted message.
 pub(super) fn is_in_quote(html: &str, cid: &str) -> bool {
     html.contains(&format!("cid:{cid}\""))
-}
-
-/// The mark a picture in the text has: `![name](cid:id)`.
-fn mark_of(name: &str, cid: &str) -> String {
-    let name: String = name.chars().filter(|c| !matches!(c, '[' | ']' | '\n')).collect();
-    format!("![{name}](cid:{cid})")
 }
 
 impl Composer {
@@ -182,12 +175,16 @@ impl Composer {
             // Short, for it stands in the text; the message gives it a longer one.
             let taken: Vec<&str> = self.draft.files.iter().filter_map(|own| own.cid.as_deref()).collect();
             let cid = (1..).map(|number: usize| number.to_string()).find(|cid| !taken.contains(&cid.as_str())).unwrap_or_default();
-            let mark = mark_of(&file.name, &cid);
-            file.cid = Some(cid);
-            self.text.update(cx, |text: &mut EditorState, cx| {
-                text.replace(mark, window, cx);
+            file.cid = Some(cid.clone());
+            let name = file.name.clone();
+            self.draft.files.push(file);
+            // The field asks how large the picture is as soon as it stands in it.
+            self.show_pictures(window, cx);
+            self.text.update(cx, |text, cx| {
+                text.insert_picture(&cid, &name, window, cx);
                 text.focus(window, cx);
             });
+            return self.touch(cx);
         }
         self.draft.files.push(file);
         self.touch(cx);
@@ -202,27 +199,44 @@ impl Composer {
         match file.cid.clone().filter(|cid| self.shows(cid, cx)) {
             None => self.place(file, window, cx),
             Some(cid) => {
-                self.unmark(&file.name, &cid, window, cx);
+                self.text.update(cx, |text, cx| text.drop_picture(&cid, window, cx));
                 self.draft.files.insert(at, Attached { cid: None, ..file });
                 self.touch(cx);
             }
         }
     }
 
-    fn unmark(&mut self, name: &str, cid: &str, window: &mut Window, cx: &mut Context<Composer>) {
-        let mark = mark_of(name, cid);
-        self.text.update(cx, |text, cx| {
-            let value = text.value();
-            let places: Vec<_> = value.match_indices(&mark).map(|(at, mark)| (at..at + mark.len(), "")).collect();
-            if !places.is_empty() {
-                text.replace_ranges(places, window, cx);
-            }
+    /// Tells the field where the files of its pictures are.
+    pub(super) fn show_pictures(&self, window: &mut Window, cx: &mut Context<Composer>) {
+        let files: Vec<_> = self.draft.files.iter().filter(|file| !is_of_card(file)).filter_map(|file| Some((file.cid.clone()?, file.path.clone()))).collect();
+        self.text.update(cx, |text, cx| text.set_pictures(files, window, cx));
+    }
+
+    fn picture_at(&self, cid: &str) -> Option<usize> {
+        self.draft.files.iter().position(|file| file.cid.as_deref() == Some(cid))
+    }
+
+    pub(super) fn look_at_picture(&mut self, cid: &str, window: &mut Window, cx: &mut Context<Composer>) {
+        if let Some(at) = self.picture_at(cid) {
+            self.look_at(at, window, cx);
+        }
+    }
+
+    pub(super) fn picture_menu(composer: &WeakEntity<Composer>, cid: &str, menu: PopupMenu, cx: &App) -> PopupMenu {
+        let there = composer.upgrade().and_then(|this| {
+            let this = this.read(cx);
+            let at = this.picture_at(cid)?;
+            Some((at, this.draft.files[at].clone()))
         });
+        match there {
+            Some((at, file)) => Composer::file_menu(menu, composer, at, &file, true),
+            None => menu,
+        }
     }
 
     /// Takes pictures and files from the clipboard; text goes into the field as usual.
     pub(super) fn paste(&mut self, window: &mut Window, cx: &mut Context<Composer>) -> bool {
-        if self.is_redirect() || !self.text.read(cx).focus_handle(cx).contains_focused(window, cx) {
+        if self.is_redirect() || !self.text.read(cx).is_focused(window, cx) {
             return false;
         }
         let Some(item) = cx.read_from_clipboard() else { return false };
@@ -253,7 +267,7 @@ impl Composer {
         if at < self.draft.files.len() {
             let file = self.draft.files.remove(at);
             if let Some(cid) = &file.cid {
-                self.unmark(&file.name, cid, window, cx);
+                self.text.update(cx, |text, cx| text.drop_picture(cid, window, cx));
             }
             self.touch(cx);
         }
@@ -261,7 +275,7 @@ impl Composer {
 
     /// Whether the picture `cid` stands in the text now.
     fn shows(&self, cid: &str, cx: &App) -> bool {
-        !self.plain.get() && is_in_text(&self.text.read(cx).value(), cid)
+        !self.plain.get() && is_in_text(&self.text.read(cx).text(), cid)
     }
 
     /// The draft as it is kept and sent. While it is being written a picture keeps its id even when its mark is gone
@@ -438,7 +452,7 @@ fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let folder = std::env::temp_dir().join(format!("poczta-{}-{:x}", std::process::id(), file.size));
+    let folder = std::env::temp_dir().join(format!("betterletter-{}-{:x}", std::process::id(), file.size));
     std::fs::create_dir_all(&folder).ok()?;
     let to = folder.join(&file.name);
     let done = std::process::Command::new("/usr/bin/sips").arg("-Z").arg(edge.to_string()).arg(&file.path).arg("--out").arg(&to).output();
@@ -449,15 +463,15 @@ fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Attached, Draft, Quote};
+    use betterletter_core::{Attached, Draft, Quote};
 
-    use super::{mark_of, settle};
+    use super::settle;
 
     #[test]
     fn a_picture_belongs_to_the_text_only_while_it_stands_there() {
         let file = |cid: &str| Attached { cid: Some(cid.into()), name: format!("{cid}.png"), ..Attached::default() };
         let quote = Quote { html: "<img src=\"cid:q\">".into(), ..Quote::default() };
-        let draft = Draft { text: "See ![1.png](cid:1)".into(), quote: Some(quote), files: vec![file("1"), file("2"), file("q")], ..Draft::default() };
+        let draft = Draft { text: format!("See {}", betterletter_core::marks::picture("1", "1.png")), quote: Some(quote), files: vec![file("1"), file("2"), file("q")], ..Draft::default() };
         let ids = |plain: bool| {
             let mut draft = Draft { plain, ..draft.clone() };
             settle(&mut draft);
@@ -466,12 +480,5 @@ mod tests {
         assert_eq!(ids(false), [("1.png".into(), Some("1".into())), ("2.png".into(), None), ("q.png".into(), Some("q".into()))]);
         // Without looks the pictures are files, and those of the quote stay behind.
         assert_eq!(ids(true), [("1.png".to_string(), None), ("2.png".to_string(), None)]);
-    }
-
-    #[test]
-    fn a_picture_in_the_text_is_found_again_whatever_it_is_called() {
-        let mark = mark_of("plan [1].png", "a@poczta");
-        assert_eq!(mark, "![plan 1.png](cid:a@poczta)");
-        assert!(poczta_core::marks::rich(&mark).contains("src=\"cid:a@poczta\""));
     }
 }

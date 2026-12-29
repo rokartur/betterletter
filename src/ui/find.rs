@@ -12,7 +12,7 @@ use super::icons::AppIcon;
 use super::{BAR, CONTROL_SMALL, Variant, motion};
 use crate::{keys, tr};
 
-actions!(poczta, [ReplaceAll]);
+actions!(betterletter, [ReplaceAll]);
 
 pub enum FindEvent {
     /// The bar is open, maybe with words in it already.

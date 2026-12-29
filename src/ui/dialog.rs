@@ -3,13 +3,13 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use betterletter_core::Error;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::ButtonVariant;
-use gpui_kit::component::dialog::{Dialog, DialogFooter};
+use gpui_kit::component::dialog::{AlertDialog, Dialog, DialogFooter};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, v_flex};
 use gpui_kit::*;
-use poczta_core::Error;
 
 use super::motion::{self, Reveal};
 use super::{CONTROL, Variant, button, input};
@@ -41,13 +41,18 @@ pub fn buttons(ok: SharedString, accept: impl Fn(&mut Window, &mut App) -> bool 
     ))
 }
 
+/// An alert dialog with the looks of the others.
+pub fn alert(alert: AlertDialog, title: &SharedString, cx: &App) -> AlertDialog {
+    raised(alert, cx).title(heading(title))
+}
+
 /// Asks before `run`. With `danger` it is something that cannot be taken back, and the keyboard starts on the way out.
 pub fn ask(title: impl Into<SharedString>, text: impl Into<SharedString>, ok: impl Into<SharedString>, danger: bool, window: &mut Window, cx: &mut App, run: impl Fn(&mut Window, &mut App) + 'static) {
     let (title, text, ok, run) = (title.into(), text.into(), ok.into(), Rc::new(run));
     window.open_alert_dialog(cx, move |alert, _, cx| {
         let run = run.clone();
         let variant = if danger { ButtonVariant::Danger } else { ButtonVariant::Primary };
-        raised(alert, cx).title(heading(&title)).description(text.clone()).confirm().ok_text(ok.clone()).cancel_text(tr!("dialog.cancel")).ok_variant(variant).on_ok(move |_, window, cx| {
+        self::alert(alert, &title, cx).description(text.clone()).confirm().ok_text(ok.clone()).cancel_text(tr!("dialog.cancel")).ok_variant(variant).on_ok(move |_, window, cx| {
             run(window, cx);
             true
         })
@@ -62,7 +67,7 @@ pub fn form<V: Render + 'static>(
     width: Pixels,
     body: Entity<V>,
     first: impl Fn(&mut Window, &mut App) + 'static,
-    save: impl Fn(&mut App) -> bool + 'static,
+    save: impl Fn(&mut Window, &mut App) -> bool + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -75,7 +80,7 @@ pub fn form<V: Render + 'static>(
         let (pressed, clicked) = (save.clone(), save.clone());
         // The ring of a field stands around it, and what scrolls cuts off all that is outside.
         let body = div().id("form-body").max_h(px(526.)).overflow_y_scroll().p(px(3.)).m(px(-3.)).child(body.clone());
-        dialog(bare, &title, width, cx).child(body).on_ok(move |_, _, cx| pressed(cx)).footer(buttons(ok.clone(), move |_, cx| clicked(cx)))
+        dialog(bare, &title, width, cx).child(body).on_ok(move |_, window, cx| pressed(window, cx)).footer(buttons(ok.clone(), move |window, cx| clicked(window, cx)))
     });
 }
 
@@ -119,7 +124,7 @@ pub fn ask_name(title: SharedString, label: SharedString, value: &str, ok: Share
             field.select_all(window, cx);
         });
     };
-    let save = move |cx: &mut App| {
+    let save = move |_: &mut Window, cx: &mut App| {
         let name = own.read(cx).field.read(cx).value().trim().to_string();
         if name.is_empty() {
             return false;

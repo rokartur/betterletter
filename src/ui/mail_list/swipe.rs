@@ -3,10 +3,10 @@
 
 use std::time::{Duration, Instant};
 
+use betterletter_core::{Raise, Role as Purpose};
 use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Raise, Role as Purpose};
 
 use super::rows::{self, Line};
 use super::{MailList, MailListEvent};

@@ -1,13 +1,13 @@
 //! Which command does what in the window. A command stands here only while it can do something, so that the menus and
 //! the palette leave out what cannot be done now.
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Place, Role as Purpose};
 use gpui_kit::component::input;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Place, Role as Purpose};
 
-use super::Poczta;
+use super::BetterLetter;
 use crate::acts::Act;
 use crate::keys::*;
 use crate::settings::{self, Layout, SIZES, Settings};
@@ -26,20 +26,20 @@ fn zoomed(now: f32, up: bool) -> f32 {
 
 trait Runs: InteractiveElement + Sized {
     /// Runs `run` when the command `A` comes by.
-    fn on<A: Action>(self, cx: &mut Context<Poczta>, run: impl Fn(&mut Poczta, &mut Window, &mut Context<Poczta>) + 'static) -> Self {
+    fn on<A: Action>(self, cx: &mut Context<BetterLetter>, run: impl Fn(&mut BetterLetter, &mut Window, &mut Context<BetterLetter>) + 'static) -> Self {
         self.on_action(cx.listener(move |this, _: &A, window, cx| run(this, window, cx)))
     }
 
     /// The same for what the reader does.
-    fn read<A: Action>(self, cx: &mut Context<Poczta>, run: impl Fn(&mut Reader, &mut Window, &mut Context<Reader>) + 'static) -> Self {
+    fn read<A: Action>(self, cx: &mut Context<BetterLetter>, run: impl Fn(&mut Reader, &mut Window, &mut Context<Reader>) + 'static) -> Self {
         self.on::<A>(cx, move |this, window, cx| this.reader.update(cx, |reader, cx| run(reader, window, cx)))
     }
 }
 
 impl<E: InteractiveElement> Runs for E {}
 
-impl Poczta {
-    pub(super) fn listen(&self, element: Stateful<Div>, cx: &mut Context<Poczta>) -> Stateful<Div> {
+impl BetterLetter {
+    pub(super) fn listen(&self, element: Stateful<Div>, cx: &mut Context<BetterLetter>) -> Stateful<Div> {
         let chosen = self.chosen(cx);
         let writing = self.reader.read(cx).is_writing();
         let (some, one) = (!chosen.is_empty() && !writing, chosen.len() == 1 && !writing);
@@ -87,8 +87,8 @@ impl Poczta {
     }
 
     /// The commands about the sidebar and the list.
-    fn listen_to_list(&self, element: Stateful<Div>, place: &Place, folders: bool, cx: &mut Context<Poczta>) -> Stateful<Div> {
-        let layout = |layout: Layout| move |_: &mut Poczta, _: &mut Window, cx: &mut Context<Poczta>| settings::change(cx, move |settings| settings.layout = layout);
+    fn listen_to_list(&self, element: Stateful<Div>, place: &Place, folders: bool, cx: &mut Context<BetterLetter>) -> Stateful<Div> {
+        let layout = |layout: Layout| move |_: &mut BetterLetter, _: &mut Window, cx: &mut Context<BetterLetter>| settings::change(cx, move |settings| settings.layout = layout);
         let search = matches!(place, Place::Search { .. });
         element
             .on::<ToggleSidebar>(cx, |this, window, cx| this.toggle_sidebar(window, cx))
@@ -141,7 +141,7 @@ impl Poczta {
     }
 
     /// The commands for one or more chosen conversations.
-    fn listen_for_chosen(&self, element: Stateful<Div>, cx: &mut Context<Poczta>) -> Stateful<Div> {
+    fn listen_for_chosen(&self, element: Stateful<Div>, cx: &mut Context<BetterLetter>) -> Stateful<Div> {
         // What was only opened from a file has no mailbox to be flagged or thrown away in.
         let opened = self.is_opened(cx);
         element
@@ -157,7 +157,7 @@ impl Poczta {
     }
 
     /// The commands that change chosen mail where it is.
-    fn listen_for_kept(&self, element: Stateful<Div>, cx: &mut Context<Poczta>) -> Stateful<Div> {
+    fn listen_for_kept(&self, element: Stateful<Div>, cx: &mut Context<BetterLetter>) -> Stateful<Div> {
         element
             .on::<Archive>(cx, |this, window, cx| this.act_on_chosen(Act::Archive, window, cx))
             .on::<Trash>(cx, |this, window, cx| this.act_on_chosen(Act::Trash, window, cx))
@@ -183,7 +183,7 @@ impl Poczta {
     }
 
     /// The commands for the one conversation in the reader.
-    fn listen_for_one(&self, element: Stateful<Div>, cx: &mut Context<Poczta>) -> Stateful<Div> {
+    fn listen_for_one(&self, element: Stateful<Div>, cx: &mut Context<BetterLetter>) -> Stateful<Div> {
         element
             .read::<Reply>(cx, |reader, window, cx| reader.answer(Answer::Reply, window, cx))
             .read::<ReplyAll>(cx, |reader, window, cx| reader.answer(Answer::All, window, cx))
@@ -199,6 +199,7 @@ impl Poczta {
             .read::<CollapseAll>(cx, |reader, _, cx| reader.collapse_all(cx))
             .read::<ShowPictures>(cx, |reader, _, cx| reader.show_pictures(cx))
             .read::<ShowHeaders>(cx, |reader, _, cx| reader.show_headers(cx))
+            .read::<ShowOriginal>(cx, |reader, _, cx| reader.show_original(cx))
             .read::<ShowSource>(cx, |reader, _, cx| reader.show_source(cx))
             .read::<QuickLook>(cx, |reader, window, cx| reader.quick_look(window, cx))
             .read::<SaveFiles>(cx, |reader, window, cx| reader.save_files(window, cx))
@@ -209,7 +210,7 @@ impl Poczta {
     }
 
     /// The next line of what stands in the list's place, or the one before.
-    fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if self.sending { self.outbox.update(cx, |outbox, cx| outbox.step(by, cx)) } else { self.list.update(cx, |list, cx| list.step(by, window, cx)) }
     }
 

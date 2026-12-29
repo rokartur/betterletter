@@ -40,7 +40,7 @@ impl Client {
     }
 
     fn over(stream: Stream) -> Client {
-        Client { stream: BufReader::new(stream), trace: std::env::var_os("POCZTA_TRACE").is_some() }
+        Client { stream: BufReader::new(stream), trace: std::env::var_os("BETTERLETTER_TRACE").is_some() }
     }
 
     pub fn closer(&self) -> Result<Closer> {

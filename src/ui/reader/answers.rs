@@ -2,12 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use betterletter_core::{Account, Address, BodyState, Draft, Error, File, Kind, Message, MessageId, Reason, compose, html};
 use gpui_kit::base::TextSelection;
 use gpui_kit::*;
-use poczta_core::{Account, Address, BodyState, Draft, Error, File, Kind, Message, MessageId, Reason, compose, html};
 use rust_i18n::t;
 
-use super::{Reader, ReaderEvent};
+use super::{Reader, ReaderEvent, Text};
 use crate::settings::Settings;
 use crate::ui::composer::{self, Coming, Composer, ComposerEvent};
 use crate::{dates, files, paper, share, tr, ui};
@@ -343,7 +343,7 @@ impl Reader {
         let asked = cx.background_spawn(async move {
             engine.unsubscribe(&url)?;
             // The other programs of the user learn of it too.
-            engine.change(&[id], poczta_core::store::Change::Add(poczta_core::Flags::UNSUBSCRIBED)).map(|_| ())
+            engine.change(&[id], betterletter_core::store::Change::Add(betterletter_core::Flags::UNSUBSCRIBED)).map(|_| ())
         });
         cx.spawn(async move |this, cx| {
             let asked = asked.await;
@@ -397,6 +397,19 @@ impl Reader {
         if let Some(id) = self.aim().map(|entry| entry.message.id) {
             self.source_of(id, cx);
         }
+    }
+
+    pub fn show_original(&mut self, cx: &mut Context<Reader>) {
+        if let Some(id) = self.aim().map(|entry| entry.message.id) {
+            self.original_of(id, cx);
+        }
+    }
+
+    /// Opens the message in the looks its writer gave it.
+    pub(super) fn original_of(&mut self, id: MessageId, cx: &mut Context<Reader>) {
+        let Some(entry) = self.entry(id) else { return };
+        let (subject, pictures) = (entry.message.subject.clone(), matches!(&entry.text, Text::Here(shown) if shown.pictures));
+        ui::original::open(self.post.read(cx).engine.clone(), id, subject, pictures, cx);
     }
 
     pub(super) fn source_of(&mut self, id: MessageId, cx: &mut Context<Reader>) {

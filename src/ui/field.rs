@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use betterletter_core::marks;
 use gpui_kit::base::input::InputBaseState;
 use gpui_kit::component::input::{
     Copy, CorrectSpelling, Cut, Editor, EditorState, GutterStyle, Input, InputEvent, InputMode, InputModeKind, InputState, LearnSpelling, Misspelling, Paste, SelectAll, Textarea, TextareaState,
@@ -235,7 +236,7 @@ fn spelling(mut menu: PopupMenu, wrong: Option<&Misspelling>, writing: Option<&W
         let word = wrong.word.clone();
         menu = menu.item(PopupMenuItem::new(tr!("field.spare")).icon(in_menu(IconName::EyeOff)).on_click(move |_, _, cx| writing.spare(&word, cx)));
     }
-    menu.item(PopupMenuItem::new(tr!("field.learn", word = wrong.word)).icon(in_menu(AppIcon::BookPlus)).action(Box::new(LearnSpelling))).separator()
+    menu.item(PopupMenuItem::new(tr!("field.learn", word = marks::strip(&wrong.word))).icon(in_menu(AppIcon::BookPlus)).action(Box::new(LearnSpelling))).separator()
 }
 
 /// What the system says about the grammar of some words, and what it would write instead.
@@ -287,7 +288,9 @@ fn word<M: InputModeKind>(field: &InputBaseState<M>, pointer: Option<gpui_kit::P
             return None;
         }
     }
-    let words = text.get(range.clone())?.trim();
+    // Marks between the letters are no letters.
+    let words = marks::strip(text.get(range.clone())?);
+    let words = words.trim();
     // The baseline is about a quarter of the line above its lower edge.
     let at = field.range_to_bounds(&range).map(|bounds| point(bounds.left(), bounds.bottom() - bounds.size.height * 0.25))?;
     is_word(words).then(|| (words.to_string().into(), at))
@@ -295,7 +298,7 @@ fn word<M: InputModeKind>(field: &InputBaseState<M>, pointer: Option<gpui_kit::P
 
 /// The word around a place in a text; empty between words.
 fn word_at(text: &str, at: usize) -> Range<usize> {
-    let of_word = |c: &char| c.is_alphanumeric() || matches!(c, '\'' | '’' | '-');
+    let of_word = |c: &char| c.is_alphanumeric() || marks::is_mark(*c) || matches!(c, '\'' | '’' | '-');
     let Some((before, after)) = text.split_at_checked(at) else { return at..at };
     let start = at - before.chars().rev().take_while(of_word).map(char::len_utf8).sum::<usize>();
     let end = at + after.chars().take_while(of_word).map(char::len_utf8).sum::<usize>();

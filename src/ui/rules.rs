@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use betterletter_core::{Action, Address, Color, Conditions, FolderId, Rule, RuleId, address};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Action, Address, Color, Conditions, FolderId, Rule, RuleId, address};
 
 use crate::errors::explain;
 use crate::post::Post;
@@ -357,7 +357,7 @@ pub fn edit(id: Option<RuleId>, window: &mut Window, cx: &mut App) {
         failure: None,
     });
     let (own, name) = (editor.clone(), editor.read(cx).name.clone());
-    ui::form(title, tr!("dialog.save"), px(680.), editor, move |window, cx| name.update(cx, |name, cx| name.focus(window, cx)), move |cx| own.update(cx, |editor, cx| editor.save(cx)), window, cx);
+    ui::form(title, tr!("dialog.save"), px(680.), editor, move |window, cx| name.update(cx, |name, cx| name.focus(window, cx)), move |_, cx| own.update(cx, |editor, cx| editor.save(cx)), window, cx);
 }
 
 /// What a rule does, in a line of its list; `place` names a mailbox that is still there.
@@ -372,7 +372,7 @@ pub fn summary(rule: &Rule, place: impl Fn(FolderId) -> Option<String>) -> Strin
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Action, Color, Rule};
+    use betterletter_core::{Action, Color, Rule};
 
     use super::summary;
 

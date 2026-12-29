@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
+use betterletter_core::{AccountId, Address, Addressed, Conversation, FolderId, Priority, Raise, Seal, ThreadId, compose};
 use gpui_kit::component::list::{ListDelegate, ListState};
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::skeleton::Skeleton;
@@ -14,7 +15,6 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName, IndexPath, Selectabl
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use jiff::ZonedDateTime;
-use poczta_core::{AccountId, Address, Addressed, Conversation, FolderId, Priority, Raise, Seal, ThreadId, compose};
 use rust_i18n::t;
 
 pub use super::columns::SIDE;
@@ -831,8 +831,8 @@ impl RenderOnce for Item {
 #[cfg(test)]
 #[allow(clippy::single_range_in_vec_init, reason = "one part in bold is what these mean")]
 mod tests {
+    use betterletter_core::{Address, Conversation, Person};
     use gpui_kit::px;
-    use poczta_core::{Address, Conversation, Person};
 
     use super::{Line, Rows, Whereabouts, people, sections};
     use crate::dates;

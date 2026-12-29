@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 
 fn fixture(name: &str) -> Fixture {
-    let folder = std::env::temp_dir().join(format!("poczta-store-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("betterletter-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let store = Store::open(&folder).unwrap();
     let account = store.add_account(&Account { email: "me@example.com".into(), name: "Me".into(), ..Account::default() }).unwrap();
@@ -504,6 +504,8 @@ fn a_smart_mailbox_lists_what_fits_all_or_any_of_its_conditions() {
         &[(Subject, Ends, "7")],
         &[(From, IsNot, "jan@example.org"), (Subject, Lacks, "obiad")],
         &[(Content, Contains, "zaplaty")],
+        &[(Message, Contains, "od:anna temat:faktura")],
+        &[(Message, Contains, "faktura OR obiad"), (Message, Lacks, "obiad")],
         &[(Header, Contains, "x-mailer: outlook")],
         &[(FileName, Contains, "faktura")],
         &[(FileKind, Is, "pdf")],

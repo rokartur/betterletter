@@ -13,6 +13,8 @@ pub use rows::{icon_of, nested, spot};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use betterletter_core::engine::{Status, TaskKind};
+use betterletter_core::{AccountId, Conversation, Error, FolderId, Place, SmartId};
 use gpui_kit::base::actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectUp};
 use gpui_kit::base::{ElementExt as _, ObservedElement, TestSupportExt as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
@@ -22,10 +24,9 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Status, TaskKind};
-use poczta_core::{AccountId, Conversation, Error, FolderId, Place, SmartId};
 
 use crate::acts::Act;
+use crate::crash::{self, Crash};
 use crate::errors::explain;
 use crate::post::{Post, set_offline};
 use crate::settings::{self, Settings};
@@ -34,6 +35,7 @@ use crate::ui::icons::AppIcon;
 use crate::ui::mail_list::Dragging;
 use crate::ui::motion::{self, Reveal};
 use crate::ui::{self, CONTROL, Ghost, Variant};
+use crate::update::{self, Updates};
 
 use drag::Drag;
 use rows::{Fold, Heading, Key, Row, Spot, taken_in};
@@ -105,6 +107,8 @@ impl Sidebar {
             cx.observe(&post, |this, _, cx| this.rebuild(cx)),
             // Folding, favourites and the language are settings.
             cx.observe_global::<Settings>(|this, cx| this.rebuild(cx)),
+            cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()),
+            cx.observe_global::<Crash>(|_, cx| cx.notify()),
         ];
         let mut sidebar = Sidebar {
             post,
@@ -157,7 +161,7 @@ impl Sidebar {
         self.gone.retain(|row| !here.contains(&row.key()));
         // A deleted folder leaves nothing to show.
         if self.current.as_ref().is_some_and(|place| !matches!(place, Place::Search { .. }) && !self.post.read(cx).has(place)) {
-            cx.emit(SidebarEvent::Open(Place::Role(poczta_core::Role::Inbox)));
+            cx.emit(SidebarEvent::Open(Place::Role(betterletter_core::Role::Inbox)));
         }
         cx.notify();
     }
@@ -529,25 +533,40 @@ impl Sidebar {
             .into_iter()
             .map(|callout| {
                 let (id, name, text) = callout.thing.clone();
-                let look = v_flex()
-                    .id(("blocked", id as u64))
-                    .test_support()
+                let fix = ui::button(("fix", id as u64), Variant::Secondary, tr!("sidebar.fix")).h(px(26.)).on_click(cx.listener(move |_, _, _, cx| cx.emit(SidebarEvent::Fix(id))));
+                let icon = Icon::new(IconName::TriangleAlert).text_color(theme.warning);
+                let look = note(("blocked", id as u64), icon, theme.warning, name, cx)
                     .role(gpui_kit::Role::Alert)
-                    .mx_2()
-                    .mb_2()
-                    .p_2p5()
-                    .gap_1()
-                    .rounded(theme.radius)
-                    .bg(theme.warning.opacity(0.12))
-                    .text_xs()
-                    .child(h_flex().gap_1p5().font_medium().child(Icon::new(IconName::TriangleAlert).size_3p5().text_color(theme.warning)).child(div().min_w_0().truncate().child(name)))
                     .child(div().text_color(theme.secondary_foreground).child(text))
-                    .child(
-                        div().pt_1().child(ui::button(("fix", id as u64), Variant::Secondary, tr!("sidebar.fix")).h(px(26.)).on_click(cx.listener(move |_, _, _, cx| cx.emit(SidebarEvent::Fix(id))))),
-                    );
+                    .child(h_flex().pt_1().child(fix));
                 callout.show(Axis::Vertical, look)
             })
             .collect()
+    }
+
+    /// A new version that waits for a restart, and what went wrong the last time.
+    fn render_notes(&self, window: &mut Window, cx: &mut Context<Sidebar>) -> Vec<Reveal> {
+        let update = Updates::of(cx).read(cx).ready.as_ref().map(|ready| ("update".into(), ready.version.clone()));
+        let update = motion::kept("update-note", update.into_iter().collect(), window, cx);
+        let crash = cx.global::<Crash>().0.is_some().then(|| ("crash".into(), ()));
+        let crash = motion::kept("crash-note", crash.into_iter().collect(), window, cx);
+        let theme = cx.theme();
+        let crash = crash.into_iter().map(|kept| {
+            let send = ui::button("report", Variant::Secondary, tr!("report.write")).h(px(26.)).on_click(|_, _, cx| crash::report(cx));
+            let dismiss = ui::button("dismiss-report", Variant::Ghost, tr!("report.dismiss")).h(px(26.)).on_click(|_, _, cx| crash::dismiss(cx));
+            let look = note("crash", Icon::new(IconName::TriangleAlert).text_color(theme.warning), theme.warning, tr!("report.title"), cx)
+                .role(gpui_kit::Role::Status)
+                .child(div().text_color(theme.secondary_foreground).child(tr!("report.text")))
+                .child(h_flex().pt_1().gap_1().flex_wrap().child(send).child(dismiss));
+            kept.show(Axis::Vertical, look)
+        });
+        let update = update.into_iter().map(|kept| {
+            let show = ui::button("show-update", Variant::Primary, tr!("update.show")).h(px(26.)).on_click(|_, window, cx| update::show(window, cx));
+            let name = tr!("update.title", version = kept.thing);
+            let look = note("update", Icon::new(IconName::ArrowUp).text_color(theme.primary), theme.primary, name, cx).role(gpui_kit::Role::Status).child(h_flex().pt_1().child(show));
+            kept.show(Axis::Vertical, look)
+        });
+        crash.chain(update).collect()
     }
 
     /// What is being imported or exported, and how far it is.
@@ -584,11 +603,18 @@ impl Sidebar {
     }
 }
 
+/// The box of a callout over the footer, with its first line.
+fn note(id: impl Into<ElementId>, icon: Icon, color: Hsla, name: SharedString, cx: &App) -> ObservedElement<Stateful<Div>> {
+    let line = h_flex().gap_1p5().font_medium().child(icon.size_3p5().flex_none()).child(div().min_w_0().truncate().child(name));
+    v_flex().id(id).test_support().mx_2().mb_2().p_2p5().gap_1().rounded(cx.theme().radius).bg(color.opacity(0.12)).text_xs().child(line)
+}
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Sidebar>) -> impl IntoElement {
         self.go_on(window, cx);
         let offline = self.render_offline(window, cx);
         let callouts = self.render_callouts(window, cx);
+        let notes = self.render_notes(window, cx);
         let tasks = self.render_tasks(window, cx);
         let rows = self.render_rows(window, cx);
         // Without a row that could show where the keyboard is, the whole list does.
@@ -614,6 +640,7 @@ impl Render for Sidebar {
             .child(div().relative().flex_1().min_h_0().child(rows).child(Scrollbar::vertical(&self.scroll)).children(ring))
             .children(tasks)
             .children(callouts)
+            .children(notes)
             .children(offline)
     }
 }

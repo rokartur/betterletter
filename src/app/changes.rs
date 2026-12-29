@@ -4,13 +4,13 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use betterletter_core::store::{Mark, Undo};
+use betterletter_core::{Address, Color, Conversation, FolderId, MessageId, Place, Role as Purpose};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use poczta_core::store::{Mark, Undo};
-use poczta_core::{Address, Color, Conversation, FolderId, MessageId, Place, Role as Purpose};
 
-use super::{Changed, Poczta, TOAST};
+use super::{BetterLetter, Changed, TOAST};
 use crate::acts::{self, Act};
 use crate::post::{category_name, sender_of};
 use crate::settings::{self, Settings};
@@ -49,12 +49,12 @@ fn senders(conversations: &[Conversation]) -> Vec<Address> {
     senders
 }
 
-impl Poczta {
-    pub(super) fn act_on_chosen(&mut self, act: Act, window: &mut Window, cx: &mut Context<Poczta>) {
+impl BetterLetter {
+    pub(super) fn act_on_chosen(&mut self, act: Act, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.act(act, self.chosen(cx), window, cx);
     }
 
-    pub(super) fn act(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn act(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if conversations.is_empty() {
             return;
         }
@@ -69,24 +69,24 @@ impl Poczta {
         if gone || act == Act::Delete { self.confirm_delete(conversations, window, cx) } else { self.carry_out(act, conversations, window, cx) }
     }
 
-    fn confirm_delete(&mut self, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<Poczta>) {
-        let (poczta, conversations) = (cx.weak_entity(), Rc::new(conversations));
+    fn confirm_delete(&mut self, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<BetterLetter>) {
+        let (betterletter, conversations) = (cx.weak_entity(), Rc::new(conversations));
         let (title, text) = match conversations.as_slice() {
             [one] => (tr!("delete.title_one", subject = crate::post::subject_of(&one.subject, one.seal)), tr!("delete.description_one")),
             several => (tr!("delete.title", count = several.len()), tr!("delete.description")),
         };
         ui::ask(title, text, tr!("list.delete"), true, window, cx, move |window, cx| {
-            let _ = poczta.update(cx, |poczta, cx| poczta.carry_out(Act::Delete, conversations.to_vec(), window, cx));
+            let _ = betterletter.update(cx, |betterletter, cx| betterletter.carry_out(Act::Delete, conversations.to_vec(), window, cx));
         });
     }
 
-    fn carry_out(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn carry_out(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.redone.clear();
         self.do_and_note(act, conversations, window, cx);
     }
 
     /// Does it, says so, and remembers how to take it back.
-    fn do_and_note(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn do_and_note(&mut self, act: Act, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.list.update(cx, |list, cx| list.advance(&conversations, cx));
         let done = match acts::act(act, &conversations, cx) {
             Ok(done) => done,
@@ -116,7 +116,7 @@ impl Poczta {
     }
 
     /// The last change of a window that closed with the conversation it was for can still be taken back in this one.
-    pub(super) fn take_over(&mut self, undone: Undone, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn take_over(&mut self, undone: Undone, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.redone.clear();
         window.remove_notification::<Changed>(cx);
         let text = undone.text.clone();
@@ -127,14 +127,14 @@ impl Poczta {
     }
 
     /// Says what was done, and with `back` offers to take it back.
-    fn say_changed(&self, text: SharedString, back: bool, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn say_changed(&self, text: SharedString, back: bool, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let mut note = Notification::new().id::<Changed>().message(text);
         if back {
-            let poczta = cx.weak_entity();
+            let betterletter = cx.weak_entity();
             note = note.action(move |_, _, _| {
-                let poczta = poczta.clone();
+                let betterletter = betterletter.clone();
                 ui::button("undo", Variant::Secondary, tr!("command.undo")).on_click(move |_, window, cx| {
-                    let _ = poczta.update(cx, |poczta, cx| poczta.undo(window, cx));
+                    let _ = betterletter.update(cx, |betterletter, cx| betterletter.undo(window, cx));
                 })
             });
         }
@@ -142,7 +142,7 @@ impl Poczta {
     }
 
     /// Reads counts and rows again at once; the engine's own news of a change comes a moment later.
-    pub(super) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn refresh(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.post.update(cx, |post, cx| {
             post.reload(cx);
             cx.notify();
@@ -150,7 +150,7 @@ impl Poczta {
         self.list.update(cx, |list, cx| list.reload(window, cx));
     }
 
-    pub(super) fn undo(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn undo(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         window.remove_notification::<Changed>(cx);
         let Some(last) = self.undone.pop() else { return };
         if let Err(error) = self.post.read(cx).engine.undo(&last.undo) {
@@ -164,7 +164,7 @@ impl Poczta {
         self.redone.push(last);
     }
 
-    pub(super) fn redo(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn redo(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let Some(last) = self.redone.pop() else { return };
         match last.what {
             What::Act(act, conversations) => self.do_and_note(act, conversations, window, cx),
@@ -182,12 +182,12 @@ impl Poczta {
 
     // Senders.
 
-    pub(super) fn mark_senders(&mut self, mark: Mark, conversations: &[Conversation], window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn mark_senders(&mut self, mark: Mark, conversations: &[Conversation], window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.mark(mark, &senders(conversations), window, cx);
     }
 
     /// Changes what the user makes of these people.
-    pub(super) fn mark(&mut self, mark: Mark, people: &[Address], window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn mark(&mut self, mark: Mark, people: &[Address], window: &mut Window, cx: &mut Context<BetterLetter>) {
         let [first, ..] = people else { return };
         let engine = &self.post.read(cx).engine;
         let done = people.iter().try_for_each(|address| engine.mark_sender(address, mark));
@@ -206,7 +206,7 @@ impl Poczta {
     }
 
     /// Turns a mark of the chosen senders on, or off when all of them have it.
-    pub(super) fn toggle_mark(&mut self, is: fn(&poczta_core::store::Sender) -> bool, mark: fn(bool) -> Mark, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn toggle_mark(&mut self, is: fn(&betterletter_core::store::Sender) -> bool, mark: fn(bool) -> Mark, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let people = senders(&self.chosen(cx));
         let post = self.post.read(cx);
         let all = people.iter().all(|address| post.sender(&address.email).is_some_and(is));
@@ -214,7 +214,7 @@ impl Poczta {
     }
 
     /// Hands a person to the address book of the system.
-    pub(super) fn add_contact(&mut self, address: &Address, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn add_contact(&mut self, address: &Address, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if let Err(error) = contacts::add(address, cx) {
             self.fail(&error, window, cx);
         }
@@ -223,7 +223,7 @@ impl Poczta {
     // Questions.
 
     /// What needs to know more first: the mailbox, the time.
-    pub(super) fn ask(&mut self, asking: Asking, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn ask(&mut self, asking: Asking, conversations: Vec<Conversation>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if conversations.is_empty() {
             return;
         }
@@ -232,9 +232,9 @@ impl Poczta {
                 self.show_palette(move |window, cx| Palette::folders(conversations, asking == Asking::CopyTo, window, cx), window, cx);
             }
             Asking::Remind => {
-                let poczta = cx.weak_entity();
+                let betterletter = cx.weak_entity();
                 ui::when::ask(tr!("remind.title"), tr!("remind.ok"), window, cx, move |at, window, cx| {
-                    let _ = poczta.update(cx, |poczta, cx| poczta.act(Act::Remind(Some(at)), conversations.clone(), window, cx));
+                    let _ = betterletter.update(cx, |betterletter, cx| betterletter.act(Act::Remind(Some(at)), conversations.clone(), window, cx));
                 });
             }
             Asking::Contact => {
@@ -261,7 +261,7 @@ impl Poczta {
     }
 
     /// The usual times for a reminder, to choose with the keys.
-    pub(super) fn ask_when(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn ask_when(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let conversations = self.chosen(cx);
         if !conversations.is_empty() {
             self.show_palette(move |window, cx| Palette::times(conversations, window, cx), window, cx);
@@ -269,7 +269,7 @@ impl Poczta {
     }
 
     /// Moves the chosen mail where other mail of its sender went.
-    pub(super) fn move_as_usual(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn move_as_usual(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let conversations = self.chosen(cx);
         let usual = conversations.first().and_then(|first| self.post.read(cx).engine.store().usual_folder(*first.messages.last()?).ok()?);
         match usual {
@@ -278,7 +278,7 @@ impl Poczta {
         }
     }
 
-    pub(super) fn toggle_flag(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn toggle_flag(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let on = self.chosen(cx).iter().any(|conversation| conversation.color.is_some());
         let usual: Color = cx.global::<Settings>().flag;
         self.act_on_chosen(Act::Flag((!on).then_some(usual)), window, cx);
@@ -287,7 +287,7 @@ impl Poczta {
     // Whole mailboxes.
 
     /// Marks what the list shows as read.
-    pub(super) fn read_here(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn read_here(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let place = self.list.read(cx).place().clone();
         if matches!(place, Place::Role(_) | Place::Folder(_) | Place::Several(_)) {
             return self.read_all(&place, window, cx);
@@ -298,7 +298,7 @@ impl Poczta {
     }
 
     /// Marks everything in the mailboxes of a place as read.
-    pub(super) fn read_all(&mut self, place: &Place, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn read_all(&mut self, place: &Place, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let post = self.post.read(cx);
         let folders: Vec<FolderId> = post.folders_in(place).iter().filter(|folder| folder.unread > 0).map(|folder| folder.id).collect();
         if !folders.is_empty() {
@@ -308,7 +308,7 @@ impl Poczta {
         }
     }
 
-    fn read_folders(&mut self, folders: Vec<FolderId>, text: Option<SharedString>, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn read_folders(&mut self, folders: Vec<FolderId>, text: Option<SharedString>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let engine = &self.post.read(cx).engine;
         let done = folders.iter().try_fold(Undo::default(), |undo, folder| Ok(undo.and(engine.read_all(*folder)?)));
         self.refresh(window, cx);
@@ -324,12 +324,12 @@ impl Poczta {
         }
     }
 
-    pub(super) fn erase(&mut self, role: Purpose, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn erase(&mut self, role: Purpose, window: &mut Window, cx: &mut Context<BetterLetter>) {
         self.sidebar.update(cx, |sidebar, cx| sidebar.confirm_erase(role, None, window, cx));
     }
 
     /// Reads the open mailbox from the server once more.
-    pub(super) fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn rebuild(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let post = self.post.read(cx);
         let folders: Vec<FolderId> = post.folders_in(self.list.read(cx).place()).iter().map(|folder| folder.id).collect();
         let done = folders.into_iter().try_for_each(|folder| post.engine.rebuild(folder));
@@ -337,7 +337,7 @@ impl Poczta {
     }
 
     /// Asks where to, then writes the mail of a folder there as a `.mbox`.
-    pub(super) fn export(&mut self, folder: FolderId, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn export(&mut self, folder: FolderId, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let picked = files::pick(files::Wanted::Folder, tr!("export.choose"), cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(to) = picked.await.into_iter().next() else { return };
@@ -350,7 +350,7 @@ impl Poczta {
         .detach();
     }
 
-    pub(super) fn export_here(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn export_here(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let folder = self.post.read(cx).folders_in(self.list.read(cx).place()).first().map(|folder| folder.id);
         if let Some(folder) = folder {
             self.export(folder, window, cx);
@@ -358,7 +358,7 @@ impl Poczta {
     }
 
     /// Asks for mailboxes of another program, and brings their mail in.
-    pub(super) fn import(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn import(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let picked = files::pick(files::Wanted::All, tr!("import.choose"), cx);
         cx.spawn_in(window, async move |this, cx| {
             let paths = picked.await;
@@ -370,7 +370,7 @@ impl Poczta {
     }
 
     /// Imports mailboxes and messages at these places into a mailbox on this computer.
-    pub fn import_from(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub fn import_from(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<BetterLetter>) {
         let done = self.post.read(cx).engine.import(paths, &tr!("import.folder")).map(|_| ());
         self.report(done, None, window, cx);
         ui::activity::open(cx);
@@ -379,7 +379,7 @@ impl Poczta {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Address, Conversation, Person};
+    use betterletter_core::{Address, Conversation, Person};
 
     use super::senders;
 

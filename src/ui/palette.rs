@@ -1,13 +1,13 @@
 //! The panel over the window to type into, from the Agent app: the commands, the mailboxes to go to, those to move or
 //! copy mail to, and the times to be reminded at.
 
+use betterletter_core::store::fold;
+use betterletter_core::{Conversation, Folder, FolderId, Place, Role as Purpose};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::store::fold;
-use poczta_core::{Conversation, Folder, FolderId, Place, Role as Purpose};
 
 use crate::acts::Act;
 use crate::keys::{COMMANDS, Group, ShowArchive, ShowDrafts, ShowEverything, ShowFlagged, ShowInbox, ShowJunk, ShowOutbox, ShowReminders, ShowSent, ShowTrash, ShowVips, mark};
@@ -288,6 +288,8 @@ fn icon(title: &str) -> Option<Icon> {
         "command.main_window" => IconName::Inbox.into(),
         "command.activity" => AppIcon::Activity.into(),
         "command.connection" => AppIcon::Stethoscope.into(),
+        "command.updates" => AppIcon::CircleArrowUp.into(),
+        "command.report" => AppIcon::Bug.into(),
         "command.sidebar" => IconName::PanelLeft.into(),
         "command.layout_side" => IconName::PanelRight.into(),
         "command.layout_below" => IconName::PanelBottom.into(),
@@ -352,6 +354,7 @@ fn icon(title: &str) -> Option<Icon> {
         "command.collapse_all" => AppIcon::ChevronsDownUp.into(),
         "command.pictures" => AppIcon::Image.into(),
         "command.headers" => IconName::Info.into(),
+        "command.original" => AppIcon::AppWindow.into(),
         "command.source" => AppIcon::Code.into(),
         "command.zoom_in" => AppIcon::ZoomIn.into(),
         "command.zoom_out" => AppIcon::ZoomOut.into(),
@@ -366,6 +369,7 @@ fn icon(title: &str) -> Option<Icon> {
         "command.emoji" => AppIcon::FaceSlightlySmiling.into(),
         "command.quote_more" => AppIcon::ListIndentIncrease.into(),
         "command.quote_less" => AppIcon::ListIndentDecrease.into(),
+        "command.paste_bare" => AppIcon::ClipboardType.into(),
         "command.paste_quoted" => AppIcon::Quote.into(),
         "command.append" => AppIcon::Mails.into(),
         "command.plain" => IconName::FileText.into(),

@@ -206,8 +206,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Instant;
 
+    use betterletter_core::Conversation;
     use gpui_kit::{Pixels, SharedString, px};
-    use poczta_core::Conversation;
 
     use super::{Motion, What};
     use crate::dates;

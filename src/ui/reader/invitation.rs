@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
+use betterletter_core::ics::{Answer, Calendar, Guest, Method, When};
+use betterletter_core::store::Store;
+use betterletter_core::{Address, AttachmentId, Draft, Error, File, Kind, Message, MessageId, oauth};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::ics::{Answer, Calendar, Guest, Method, When};
-use poczta_core::store::Store;
-use poczta_core::{Address, AttachmentId, Draft, Error, File, Kind, Message, MessageId, oauth};
 use rust_i18n::t;
 
 use super::answers::file_name;

@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use betterletter_core::{Address, address};
 use gpui_kit::component::input::{Input, InputEvent, InputMode, InputState};
 use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
@@ -10,7 +11,6 @@ use gpui_kit::component::setting::{SettingField, SettingItem};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Address, address};
 
 use crate::settings::{self, Settings};
 use crate::tr;

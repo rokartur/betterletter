@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
+use betterletter_core::{Address, Draft, DraftId, DraftState, Error, Kind, Outgoing, oauth};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Address, Draft, DraftId, DraftState, Error, Kind, Outgoing, oauth};
 
 use crate::errors::{explain, in_short};
 use crate::post::{Post, set_offline};

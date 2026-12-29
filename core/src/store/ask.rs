@@ -161,6 +161,7 @@ fn condition(condition: &Condition, values: &mut Values) -> String {
             let value = values.bind(fold(value));
             format!("EXISTS (SELECT 1 FROM bodies b WHERE b.message = m.id AND {})", fits(question, "fold(b.text)", &value))
         }
+        What::Message => query(&Query::parse(value), true, values).unwrap_or("0".into()),
         What::Header => {
             let (name, text) = value.split_once(':').unwrap_or((value, ""));
             let (name, text) = (values.bind(name.trim()), values.bind(fold(text.trim())));

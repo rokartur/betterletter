@@ -53,7 +53,7 @@ impl Client {
     }
 
     fn over(stream: Stream) -> Client {
-        Client { stream: BufReader::new(stream), extensions: Vec::new(), trace: std::env::var_os("POCZTA_TRACE").is_some() }
+        Client { stream: BufReader::new(stream), extensions: Vec::new(), trace: std::env::var_os("BETTERLETTER_TRACE").is_some() }
     }
 
     /// Greets with a literal in place of this computer's name, which is nobody's business.

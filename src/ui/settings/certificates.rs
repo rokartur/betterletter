@@ -3,12 +3,12 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use betterletter_core::x509::Cert;
+use betterletter_core::{Error, oauth};
 use gpui_kit::component::setting::{SettingGroup, SettingItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::x509::Cert;
-use poczta_core::{Error, oauth};
 
 use super::fields::switch;
 use crate::ui::icons::AppIcon;
