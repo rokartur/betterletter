@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 
-use betterletter_core::engine::Engine;
+use betterletter_core::engine::{Engine, Status};
 use betterletter_core::fake::{EVERYTHING, Fake, Pop};
 use betterletter_core::{Conversation, Listing, Place, Role, marks};
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
@@ -59,7 +59,16 @@ impl Trial {
         });
         cx.run_until_parked();
         let mut app = Trial { cx: cx.clone(), post, window: cx.windows()[0], servers, home, _language: language };
-        app.until("the inbox", |app| app.within(|window, _| lines(window).len()) > 5);
+        // Until all four accounts are in, the list moves under the pointer.
+        app.until("the whole inbox", |app| {
+            let engine = app.engine();
+            let store = engine.store();
+            let settled = store.accounts().unwrap().iter().all(|account| engine.status(account.id) == Status::Online);
+            let complete = store.folders().unwrap().iter().all(|folder| store.folder_state(folder.id).unwrap().complete);
+            let inbox = store.list(&Listing::of(Place::Role(Role::Inbox)), None, &HashSet::new(), 100).unwrap().len();
+            let there = app.within(|window, _| lines(window).len());
+            settled && complete && there == inbox
+        });
         app
     }
 
@@ -120,9 +129,8 @@ impl Trial {
     /// Clicks the line of the list that says `words`.
     #[track_caller]
     fn choose(&mut self, words: &str) {
-        self.until(words, |app| app.within(|window, _| line(window, words).is_some()));
+        let at = self.line(words).center();
         self.within(|window, cx| {
-            let at = line(window, words).unwrap().bounds().center();
             window.pointer_move(at, None, cx);
             window.pointer_down(at, MouseButton::Left, cx);
             window.pointer_up(at, MouseButton::Left, cx);
@@ -149,11 +157,16 @@ impl Trial {
         self.step();
     }
 
-    /// Where the line of the list is that says `words`.
+    /// Where the line of the list is that says `words`, once it stands still: a click on its way there lands beside it.
     #[track_caller]
     fn line(&mut self, words: &str) -> Bounds<Pixels> {
-        self.until(words, |app| app.within(|window, _| line(window, words).is_some()));
-        self.within(|window, _| line(window, words).unwrap().bounds())
+        let mut stood = None;
+        self.until(words, |app| {
+            let stands = app.within(|window, _| line(window, words).map(|line| line.bounds()));
+            let before = std::mem::replace(&mut stood, stands);
+            stood.is_some() && stood == before
+        });
+        stood.unwrap()
     }
 
     /// Where the topmost row of the sidebar with this name is.
@@ -698,7 +711,7 @@ fn every_window_closes_at_once(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_compact_view_has_columns_and_goes_back(cx: &mut TestAppContext) {
     let mut app = Trial::start("compact", cx, |_| {});
-    let height = |app: &mut Trial| app.within(|window, _| f32::from(line(window, "Strona pracowni").unwrap().bounds().size.height));
+    let height = |app: &mut Trial| f32::from(app.line("Strona pracowni").size.height);
     let comfortable = height(&mut app);
     app.within(|window, cx| window.dispatch_action(Box::new(crate::keys::ToggleCompact), cx));
     app.until("the columns", |app| height(app) < 30.);
