@@ -16,6 +16,7 @@ use super::BetterLetter;
 use crate::settings::{self, Layout, Settings};
 use crate::ui::accounts::AccountForm;
 use crate::ui::icons::AppIcon;
+use crate::ui::reader::Reader;
 use crate::ui::{self, BAR, Variant, motion};
 use crate::{keys, tr};
 
@@ -201,7 +202,7 @@ impl BetterLetter {
             let letter = self.outbox.read(cx).render_letter(cx);
             return v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(letter));
         }
-        let bar = self.reader.update(cx, |reader, cx| reader.render_bar(false, cx));
+        let bar = Reader::render_bar(&self.reader, false, cx);
         v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(self.reader.clone()))
     }
 
@@ -253,7 +254,7 @@ impl BetterLetter {
             Layout::Below => whole.width - beside,
             Layout::Hidden => whole.width - beside - px(260.),
         };
-        self.reader.update(cx, |reader, cx| reader.fit(room, cx));
+        Reader::fit(&self.reader, room, cx);
         let height = px(self.panes.height).min(whole.height - UNDER).max(px(STACK.start));
 
         let nav = div().absolute().top_0().left_0().child(TitleBar::new().window_controls(false).h(BAR).pr_0().border_0().bg(transparent_black()).child(self.render_nav(cx)));
@@ -277,7 +278,7 @@ impl BetterLetter {
                 v_flex().child(mails).child(div().flex_1().min_h_0().w_full().child(self.render_reader(cx)))
             }
             Layout::Hidden => {
-                let bar = if self.sending { self.outbox.update(cx, |outbox, cx| outbox.render_letter_bar(cx)) } else { self.reader.update(cx, |reader, cx| reader.render_bar(false, cx)) };
+                let bar = if self.sending { self.outbox.update(cx, |outbox, cx| outbox.render_letter_bar(cx)) } else { Reader::render_bar(&self.reader, false, cx) };
                 h_flex().child(self.render_list(left, Some(bar), window, cx))
             }
         };
@@ -413,10 +414,8 @@ impl Render for BetterLetter {
             self.render_welcome(form, cx).into_any_element()
         } else if self.only.is_some() {
             let room = ui::inside(window).width;
-            let bar = self.reader.update(cx, |reader, cx| {
-                reader.fit(room, cx);
-                reader.render_bar(true, cx)
-            });
+            Reader::fit(&self.reader, room, cx);
+            let bar = Reader::render_bar(&self.reader, true, cx);
             v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(self.reader.clone())).into_any_element()
         } else {
             self.render_panes(window, cx)

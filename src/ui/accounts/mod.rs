@@ -39,7 +39,9 @@ impl Render for AccountWindow {
             .size_full()
             .bg(theme.background)
             .on_action(|_: &keys::CloseWindow, window, _| window.remove_window())
-            .child(TitleBar::new().h(BAR).pr_2().border_0().bg(theme.background).child(div().flex_1().min_w_0().truncate().text_size(TEXT).font_semibold().child(self.title.clone())))
+            .child(
+                TitleBar::new().h(BAR).pr(crate::ui::bar_end(cx)).border_0().bg(theme.background).child(div().flex_1().min_w_0().truncate().text_size(TEXT).font_semibold().child(self.title.clone())),
+            )
             .child(div().id("account-page").flex_1().min_h_0().overflow_y_scroll().track_scroll(self.form.read(cx).scroll()).child(div().px_6().pt_2().pb_6().child(self.form.clone())))
     }
 }

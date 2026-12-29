@@ -278,7 +278,7 @@ impl Render for SettingsWindow {
             .size_full()
             .bg(theme.background)
             .on_action(|_: &keys::CloseWindow, window, _| window.remove_window())
-            .child(TitleBar::new().h(BAR).pr_2().border_0().bg(theme.background).child(div().flex_1().truncate().text_size(TEXT).font_semibold().child(tr!("settings.title"))))
+            .child(TitleBar::new().h(BAR).pr(ui::bar_end(cx)).border_0().bg(theme.background).child(div().flex_1().truncate().text_size(TEXT).font_semibold().child(tr!("settings.title"))))
             .child(div().flex_1().min_h_0().border_t_1().border_color(theme.border).child(panel))
     }
 }

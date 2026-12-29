@@ -120,7 +120,7 @@ impl Render for Original {
             .size_full()
             .bg(theme.background)
             .on_action(|_: &keys::CloseWindow, window, _| window.remove_window())
-            .child(TitleBar::new().h(BAR).pr_2().border_0().bg(theme.background).child(h_flex().flex_1().min_w_0().gap_2().child(title).children(show)))
+            .child(TitleBar::new().h(BAR).pr(ui::bar_end(cx)).border_0().bg(theme.background).child(h_flex().flex_1().min_w_0().gap_2().child(title).children(show)))
             .children(self.failure.clone().map(|failure| div().px_4().pb_2().text_xs().text_color(theme.danger).child(failure)))
             .child(div().flex_1().min_h_0().w_full().children(self.view.clone()))
     }

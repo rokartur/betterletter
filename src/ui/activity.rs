@@ -73,7 +73,7 @@ pub fn page(title: SharedString, buttons: Vec<AnyElement>, body: impl IntoElemen
         .child(
             TitleBar::new()
                 .h(BAR)
-                .pr_2()
+                .pr(ui::bar_end(cx))
                 .border_0()
                 .bg(theme.background)
                 .child(h_flex().flex_1().min_w_0().gap_1().child(div().flex_1().min_w_0().truncate().text_size(TEXT).font_semibold().child(title)).children(buttons)),

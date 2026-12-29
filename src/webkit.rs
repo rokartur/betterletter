@@ -117,7 +117,7 @@ fn sheet(theme: &Theme) -> String {
 notebook, notebook > stack {{ border-radius: 0 0 {corner}px {corner}px; }}
 decoration, decoration:backdrop {{ border: none; border-radius: {corner}px; box-shadow: 0 0 0 1px {frame}, 0 2px 10px -1px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.18); }}
 headerbar, headerbar * {{ all: unset; }}
-headerbar {{ min-height: {height}px; padding: 0 8px 0 12px; background-color: {bar}; color: {text}; border-radius: {corner}px {corner}px 0 0; font: 600 {size}px "{font}", sans-serif; }}
+headerbar {{ min-height: {height}px; padding: 0 0 0 12px; background-color: {bar}; color: {text}; border-radius: {corner}px {corner}px 0 0; font: 600 {size}px "{font}", sans-serif; }}
 headerbar button {{ min-height: 26px; padding: 0 10px; margin: 0 4px; border: 1px solid {border}; border-radius: {radius}px; color: {quiet}; }}
 headerbar button:hover {{ background-color: {hover}; }}
 headerbar button:active {{ background-color: {active}; }}

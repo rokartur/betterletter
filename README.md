@@ -45,6 +45,8 @@ scripts/install-linux.sh          # into ~/.local, or into the prefix you give i
 ```
 
 This builds the app and installs it with its icon and its desktop entry, so that it can be chosen as the program for mail.
+Wayland takes the icon of a window from that entry only: until the app is installed, one started with `cargo run` has the
+plain icon of Wayland in the taskbar and in Alt+Tab.
 What only macOS has is not shown on Linux: S/MIME, spell checking, sharing, Quick Look, the address book of the system. The whole list is in
 [docs/linux.md](docs/linux.md).
 

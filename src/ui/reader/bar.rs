@@ -52,11 +52,14 @@ fn window_buttons(alone: bool, cx: &App) -> Pixels {
 }
 
 impl Reader {
-    /// Takes the width the pane has now.
-    pub fn fit(&mut self, room: Pixels, cx: &mut Context<Reader>) {
-        if self.room != room {
-            self.room = room;
-            cx.notify();
+    /// Takes the width the pane has now. Every update while the window draws has the whole pane drawn anew, so there is
+    /// one only for a new width.
+    pub fn fit(reader: &Entity<Reader>, room: Pixels, cx: &mut App) {
+        if reader.read(cx).room != room {
+            reader.update(cx, |reader, cx| {
+                reader.room = room;
+                cx.notify();
+            });
         }
     }
 
@@ -64,37 +67,45 @@ impl Reader {
         self.room < NARROW
     }
 
-    /// The role of the folder the chosen conversation is in.
+    /// The role of the folder the chosen conversation is in. The bar asks on every frame, so the store is left alone.
     fn role(&self, cx: &App) -> Option<Purpose> {
-        let message = self.chosen.first()?.messages.last()?;
-        self.post.read(cx).folder_of_message(*message)?.role
+        let chosen = self.chosen.first()?;
+        let message = chosen.messages.last()?;
+        let folder = self.entries.iter().find(|entry| entry.message.id == *message).map_or(chosen.folder, |entry| entry.message.folder);
+        self.post.read(cx).folder(folder)?.role
     }
 
     /// The pane's top bar: what can be done to the conversation, then the answers. With `alone` no other pane keeps it
-    /// away from the window's own buttons.
-    pub fn render_bar(&self, alone: bool, cx: &mut Context<Reader>) -> TitleBar {
-        let bar = TitleBar::new().h(BAR).pr_2().when(!alone, |bar| bar.pl_3()).border_0().bg(cx.theme().background);
-        if self.writing {
-            return bar.children(self.composer().map(|composer| composer.update(cx, |composer, cx| composer.render_bar(cx).into_any_element())));
+    /// away from the window's own buttons. It only reads the reader, for the reason `fit` gives.
+    pub fn render_bar(reader: &Entity<Reader>, alone: bool, cx: &mut App) -> TitleBar {
+        let bar = TitleBar::new().h(BAR).pr(ui::bar_end(cx)).when(!alone, |bar| bar.pl_3()).border_0().bg(cx.theme().background);
+        let this = reader.read(cx);
+        if this.writing {
+            let composer = this.composer().cloned();
+            return bar.children(composer.map(|composer| composer.update(cx, |composer, cx| composer.render_bar(cx).into_any_element())));
         }
-        let none = self.chosen.is_empty();
-        let role = self.role(cx);
-        let any = |test: fn(&betterletter_core::Conversation) -> bool| self.chosen.iter().any(test);
-        let color = self.chosen.first().and_then(|conversation| conversation.color);
-        let muted = !none && self.chosen.iter().all(|conversation| conversation.muted);
-        let set = self.chosen.first().and_then(|conversation| conversation.remind);
+        let weak = reader.downgrade();
+        let none = this.chosen.is_empty();
+        let role = this.role(cx);
+        let any = |test: fn(&betterletter_core::Conversation) -> bool| this.chosen.iter().any(test);
+        let color = this.chosen.first().and_then(|conversation| conversation.color);
+        let muted = !none && this.chosen.iter().all(|conversation| conversation.muted);
+        let set = this.chosen.first().and_then(|conversation| conversation.remind);
         let shelf = match role {
             Some(Purpose::Archive | Purpose::All | Purpose::Trash | Purpose::Junk) => {
                 let name = if role == Some(Purpose::Junk) { tr!("list.not_junk") } else { tr!("list.to_inbox") };
-                ui::icon_button("to-inbox", Variant::Ghost, IconName::Inbox, name).on_click(cx.listener(|this, _, _, cx| this.act(Act::Inbox, cx)))
+                ui::icon_button("to-inbox", Variant::Ghost, IconName::Inbox, name).on_click({
+                    let reader = weak.clone();
+                    move |_, _, cx| drop(reader.update(cx, |reader, cx| reader.act(Act::Inbox, cx)))
+                })
             }
             _ => command("archive", AppIcon::Archive.into(), tr!("command.archive"), Box::new(keys::Archive)),
         };
         let trash = if role == Some(Purpose::Trash) { tr!("list.delete") } else { tr!("command.trash") };
         // A click gives the colour used last, the arrow beside it lets the user pick another.
-        let reader = cx.weak_entity();
+        let reader = weak.clone();
         // In a narrow pane the first of these move into the menu: reminding, muting, moving and junk.
-        let lacking = (BUTTONS + window_buttons(alone, cx) - self.room).max(px(0.));
+        let lacking = (BUTTONS + window_buttons(alone, cx) - this.room).max(px(0.));
         let away = (lacking / BUTTON).ceil() as usize;
         let flag = h_flex()
             .child(
@@ -110,7 +121,7 @@ impl Reader {
                 let reader = reader.clone();
                 flags(menu.min_w(px(160.)), color, move |color, _, cx| drop(reader.update(cx, |reader, cx| reader.act(Act::Flag(color), cx))), cx)
             }));
-        let reader = cx.weak_entity();
+        let reader = weak;
         let times = move |menu: PopupMenu| {
             let (reader, other) = (reader.clone(), reader.clone());
             reminders(
@@ -134,7 +145,7 @@ impl Reader {
         });
         let (bell, mute) = if muted { (AppIcon::BellRing, tr!("list.unmute")) } else { (AppIcon::BellOff, tr!("list.mute")) };
         let junk = role != Some(Purpose::Junk);
-        let single = self.key().is_some() && self.aim().is_some();
+        let single = this.key().is_some() && this.aim().is_some();
         // What was only opened from a file can be put into a mailbox; before that there is nothing to change.
         let opened = role == Some(Purpose::Opened);
         let bar = bar.child(if opened {
