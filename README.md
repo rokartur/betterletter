@@ -42,7 +42,8 @@ scripts/bundle.sh
 ```
 
 This builds `dist/BetterLetter.app`, signs it, has Apple check it, and packs it as `dist/BetterLetter.zip`. Without the
-variables the app is signed ad hoc, which is enough for your own computer. The build also reads:
+variables the app is signed ad hoc, which is enough for your own computer. A bundle built on another computer is signed by
+`scripts/sign.sh` alone. The build also reads:
 
 | Variable | What for |
 | --- | --- |
@@ -50,9 +51,20 @@ variables the app is signed ad hoc, which is enough for your own computer. The b
 | `BETTERLETTER_MICROSOFT_CLIENT_ID` | Signing in with Microsoft |
 | `BETTERLETTER_REPORTS` | The address error reports are written to |
 
-The app updates itself from the newest GitHub release of this repository. A release is tagged `v` and the version of
-`Cargo.toml`, and has `BetterLetter.zip` as a file. The app takes it only when it is newer and signed by the same team, so the
-team in `src/update.rs` has to match the certificate.
+```sh
+scripts/release.sh notes.md
+```
+
+This publishes the packed app as the GitHub release `v` and the version of `Cargo.toml`, after checking that the app will
+take it. Raise the version first: `0.2.0`, or `0.2.0-beta.1` for a beta.
+
+## How the app updates itself
+
+Once a day, and on Check for Updates in the menu, the app asks GitHub for the releases of this repository and downloads the
+highest version above its own; betas only when the settings say so, which they do in a beta. It is put in place on a restart
+the user asks for, or when the app is closed. The app takes a release only when it is newer, signed by the same team, and
+runs on this macOS, so the team in `src/update.rs` has to match the certificate. Where the app cannot replace itself, as on
+a disk image, it points to the page of the release.
 
 ## Where things are
 
