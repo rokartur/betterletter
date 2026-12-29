@@ -458,6 +458,19 @@ fn a_field_has_the_menu_of_the_app(cx: &mut TestAppContext) {
     app.until("the menu", |app| app.has("Paste") && app.has("Paste as quotation"));
 }
 
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn the_icon_takes_the_look_the_mouse_or_the_arrows_pick(cx: &mut TestAppContext) {
+    let mut app = Trial::start("icon", cx, |_| {});
+    let icon = |app: &mut Trial| app.cx.update(|cx| cx.global::<Settings>().icon.clone());
+    app.cx.update(|cx| ui::settings::open(ui::settings::Page::Looks, cx));
+    app.turn_to_new_window();
+    app.click_named("Fog", 0);
+    assert_eq!(icon(&mut app), "look.fog");
+    app.press("right");
+    assert_eq!(icon(&mut app), "look.snow");
+}
+
 #[gpui_kit::test]
 fn the_compact_view_has_columns_and_goes_back(cx: &mut TestAppContext) {
     let mut app = Trial::start("compact", cx, |_| {});

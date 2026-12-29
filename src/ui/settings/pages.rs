@@ -1,9 +1,12 @@
 //! The pages about the app itself: general matters, looks, reading, writing and privacy.
 
+use gpui_kit::base::{Radio, RadioGroup};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use poczta_core::engine::{Check, Muted};
 use poczta_core::store::Mark;
@@ -18,7 +21,7 @@ use crate::settings::{
     self, Appearance, Badge, Column, Discard, LIST_SIZES, Language, Layout, Notify, PictureSize, Pictures, Previews, Reading, SIZES, SelfCopy, Settings, Spelling, Tidy, picture_size_name,
 };
 use crate::ui::choice::{Pick, choice};
-use crate::ui::icons::AppIcon;
+use crate::ui::icons::{AppIcon, LOOKS};
 use crate::ui::mail_list::choose_columns;
 use crate::ui::{self, TEXT, Variant};
 use crate::{files, notify, tr};
@@ -166,11 +169,51 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
     if cfg!(target_os = "macos") { page.group(people(cx)) } else { page }
 }
 
+/// The look of the Dock icon: the chosen one large, and all of them beside it.
+fn icon() -> SettingItem {
+    let changed = |cx: &App| cx.global::<Settings>().icon != Settings::default().icon;
+    let reset = |_: &mut Window, cx: &mut App| settings::change(cx, |settings| settings.icon = Settings::default().icon);
+    let picker = SettingItem::render(|options, _, cx| {
+        let narrow = options.layout() == Axis::Vertical;
+        let kept = &cx.global::<Settings>().icon;
+        let chosen = LOOKS.iter().find(|(look, _)| look == kept).unwrap_or(&LOOKS[0]).0;
+        let theme = cx.theme();
+        let looks = LOOKS.iter().map(|&(look, _)| {
+            let name = tr!(look);
+            Radio::new(look)
+                .checked(look == chosen)
+                .accessibility_label(name.clone())
+                .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+                .on_change(move |_, _, _, cx| settings::change(cx, |settings| settings.icon = look.into()))
+                .aspect_square()
+                .rounded(theme.radius_lg)
+                .border_2()
+                .border_color(if look == chosen { theme.foreground } else { transparent_black() })
+                .when(look != chosen, |this| this.hover(|this| this.bg(theme.secondary_hover)))
+                .focus_visible(|this| {
+                    this.bg(theme.background).shadow(vec![BoxShadow { color: theme.ring.opacity(0.5), offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(3.), inset: false }])
+                })
+                .child(img(look).size_full())
+        });
+        h_flex()
+            .when(narrow, |this| this.flex_col())
+            .gap_4()
+            .child(v_flex().flex_none().w(px(148.)).items_center().text_sm().child(img(chosen).size(px(128.))).child(tr!(chosen)))
+            .child(RadioGroup::new("icon-looks").aria_label(tr!("settings.icon")).w_full().min_w_0().grid().grid_cols(if narrow { 5 } else { 7 }).gap(px(6.)).children(looks))
+    });
+    picker.on_reset(changed, reset).id("icon").keywords([tr!("settings.icon")])
+}
+
 pub fn looks() -> SettingPage {
     let appearance = vec![Pick::new(Appearance::System, tr!("settings.by_system")), Pick::new(Appearance::Light, tr!("settings.light")), Pick::new(Appearance::Dark, tr!("settings.dark"))];
     SettingPage::new(tr!("settings.looks"))
         .icon(IconName::Palette)
-        .group(SettingGroup::new().item(pick("appearance", tr!("settings.appearance"), appearance, |settings| settings.appearance, |settings, appearance| settings.appearance = appearance)))
+        .group(
+            SettingGroup::new()
+                .item(pick("appearance", tr!("settings.appearance"), appearance, |settings| settings.appearance, |settings, appearance| settings.appearance = appearance))
+                // Elsewhere an app cannot change its icon while it runs.
+                .items(cfg!(target_os = "macos").then(icon)),
+        )
         .group(
             SettingGroup::new()
                 .title(tr!("settings.in_list"))
