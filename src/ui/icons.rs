@@ -18,6 +18,31 @@ pub fn filled(icon: impl IconNamed) -> Icon {
     Icon::empty().path(icon.path().replace(".svg", FILLED))
 }
 
+/// The looks of the icon in the Dock: the text with its name, which the settings keep as well, and its picture by
+/// `scripts/dock_icons.py`. The first is that of the bundle.
+pub static LOOKS: [(&str, &[u8]); 20] = [
+    ("look.ember", include_bytes!("../../assets/dock/ember.webp")),
+    ("look.candy", include_bytes!("../../assets/dock/candy.webp")),
+    ("look.sunset", include_bytes!("../../assets/dock/sunset.webp")),
+    ("look.aurora", include_bytes!("../../assets/dock/aurora.webp")),
+    ("look.plum", include_bytes!("../../assets/dock/plum.webp")),
+    ("look.ocean", include_bytes!("../../assets/dock/ocean.webp")),
+    ("look.meadow", include_bytes!("../../assets/dock/meadow.webp")),
+    ("look.tangerine", include_bytes!("../../assets/dock/tangerine.webp")),
+    ("look.sorbet", include_bytes!("../../assets/dock/sorbet.webp")),
+    ("look.glacier", include_bytes!("../../assets/dock/glacier.webp")),
+    ("look.clay", include_bytes!("../../assets/dock/clay.webp")),
+    ("look.raspberry", include_bytes!("../../assets/dock/raspberry.webp")),
+    ("look.ink", include_bytes!("../../assets/dock/ink.webp")),
+    ("look.graphite", include_bytes!("../../assets/dock/graphite.webp")),
+    ("look.steel", include_bytes!("../../assets/dock/steel.webp")),
+    ("look.silver", include_bytes!("../../assets/dock/silver.webp")),
+    ("look.fog", include_bytes!("../../assets/dock/fog.webp")),
+    ("look.snow", include_bytes!("../../assets/dock/snow.webp")),
+    ("look.linen", include_bytes!("../../assets/dock/linen.webp")),
+    ("look.newsprint", include_bytes!("../../assets/dock/newsprint.webp")),
+];
+
 pub struct Icons;
 
 impl AssetSource for Icons {
@@ -25,6 +50,9 @@ impl AssetSource for Icons {
         if let Some(name) = path.strip_suffix(FILLED) {
             let outline = self.load(&format!("{name}.svg"))?;
             return Ok(outline.map(|svg| Cow::Owned(String::from_utf8_lossy(&svg).replace("fill=\"none\"", "fill=\"currentColor\"").into_bytes())));
+        }
+        if let Some((_, picture)) = LOOKS.iter().find(|(look, _)| *look == path) {
+            return Ok(Some(Cow::Borrowed(picture)));
         }
         let svg = match Lucide.load(path)? {
             Some(svg) => Some(svg),
@@ -210,6 +238,16 @@ mod tests {
         for icon in super::AppIcon::ALL {
             let path = gpui_kit::component::IconNamed::path(*icon);
             assert!(super::Icons.load(&path).unwrap().is_some(), "{path} draws nothing");
+        }
+    }
+
+    #[test]
+    fn every_look_has_a_picture_of_its_own_at_the_size_of_the_dock() {
+        let pictures: std::collections::HashSet<_> = super::LOOKS.iter().map(|(look, _)| super::Icons.load(look).unwrap().unwrap()).collect();
+        assert_eq!(pictures.len(), super::LOOKS.len());
+        for picture in pictures {
+            let size = imagesize::blob_size(&picture).unwrap();
+            assert_eq!((size.width, size.height), (256, 256));
         }
     }
 

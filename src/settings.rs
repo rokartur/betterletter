@@ -251,6 +251,8 @@ pub struct Sorted {
 pub struct Settings {
     pub appearance: Appearance,
     pub language: Language,
+    /// One of `ui::icons::LOOKS`.
+    pub icon: String,
     /// What the engine does by itself: how often it checks, the junk filter, blocked and muted mail.
     pub engine: Options,
 
@@ -381,6 +383,7 @@ impl Default for Settings {
         Settings {
             appearance: Appearance::default(),
             language: Language::default(),
+            icon: crate::ui::icons::LOOKS[0].0.into(),
             engine: Options::default(),
             notify: Notify::default(),
             sound: "Pop".into(),
@@ -577,6 +580,9 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
         eprintln!("betterletter: {error}");
     }
     let looks = settings.appearance != old.appearance || settings.fixed_font != old.fixed_font;
+    if settings.icon != old.icon {
+        crate::notify::set_icon(&settings.icon);
+    }
     rust_i18n::set_locale(settings.language.code());
     cx.set_global(settings);
     cx.refresh_windows();

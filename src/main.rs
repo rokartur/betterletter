@@ -173,6 +173,7 @@ fn set_up(engine: Engine, news: async_channel::Receiver<Event>, home: PathBuf, s
     settle_in(&post, cx);
     app_actions(cx);
     menus::install(cx);
+    notify::set_icon(&cx.global::<Settings>().icon);
     news::follow(&post, cx);
     cx.on_app_quit(move |cx| {
         downloads::quit(cx);
