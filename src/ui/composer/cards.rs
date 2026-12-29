@@ -6,6 +6,8 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use betterletter_core::engine::Engine;
+use betterletter_core::{Attached, Card, CardPicture, Draft, Error, about, compose, http, marks};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, h_flex, v_flex};
@@ -13,8 +15,6 @@ use gpui_kit::*;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView as _, ImageDecoder as _, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
-use poczta_core::engine::Engine;
-use poczta_core::{Attached, Card, CardPicture, Draft, Error, about, compose, http, marks};
 
 use super::Composer;
 use crate::settings::{Previews, Settings};
@@ -446,8 +446,8 @@ fn small(bytes: &[u8], edge: u32) -> Option<Small> {
 mod tests {
     use std::io::Cursor;
 
+    use betterletter_core::{Attached, Card, CardPicture, Draft};
     use image::{ImageFormat, Rgba, RgbaImage};
-    use poczta_core::{Attached, Card, CardPicture, Draft};
 
     use super::{is_public, settle, small};
 

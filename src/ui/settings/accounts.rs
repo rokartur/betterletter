@@ -1,10 +1,10 @@
 //! One page for all accounts, and one for each of them.
 
+use betterletter_core::engine::Status;
+use betterletter_core::{Account, AccountId, FilesAhead, Folder, Protocol, Role as Purpose, oauth};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::engine::Status;
-use poczta_core::{Account, AccountId, FilesAhead, Folder, Protocol, Role as Purpose, oauth};
 
 use super::fields::{addresses, typed};
 use super::{Page, SettingsWindow};
@@ -29,7 +29,7 @@ pub fn change(id: AccountId, cx: &mut App, change: impl FnOnce(&mut Account)) {
         return;
     }
     if let Err(error) = post.read(cx).engine.update_account(&account, None) {
-        eprintln!("poczta: {error}");
+        eprintln!("betterletter: {error}");
     }
     post.update(cx, |post, cx| {
         post.reload(cx);
@@ -47,7 +47,7 @@ fn shift(id: AccountId, up: bool, cx: &mut App) {
     order.swap(at, to);
     order.extend(post.local().map(|local| local.id));
     if let Err(error) = post.engine.order_accounts(&order) {
-        eprintln!("poczta: {error}");
+        eprintln!("betterletter: {error}");
     }
 }
 
@@ -204,14 +204,14 @@ fn aliases(account: &Account) -> SettingItem {
     let id = account.id;
     let list = account.aliases.clone();
     SettingItem::render(move |_, window, cx| {
-        let add = move |address: poczta_core::Address, cx: &mut App| {
+        let add = move |address: betterletter_core::Address, cx: &mut App| {
             change(id, cx, |account| {
                 if !account.is_me(&address.email) {
                     account.aliases.push(address);
                 }
             });
         };
-        let remove = move |address: &poczta_core::Address, cx: &mut App| change(id, cx, |account| account.aliases.retain(|own| !own.same(&address.email)));
+        let remove = move |address: &betterletter_core::Address, cx: &mut App| change(id, cx, |account| account.aliases.retain(|own| !own.same(&address.email)));
         addresses(format!("aliases-{id}"), tr!("settings.aliases"), tr!("settings.aliases_none"), list.clone(), add, remove, window, cx)
     })
     .keywords([tr!("settings.aliases")])

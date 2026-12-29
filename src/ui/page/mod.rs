@@ -1,5 +1,5 @@
 //! The HTML of a message in a web view: as high as its text, so that the conversation around it scrolls as one piece.
-//! Nothing in the page runs and nothing leaves it but a click on a link. The HTML was cleaned (`poczta_core::html`), the
+//! Nothing in the page runs and nothing leaves it but a click on a link. The HTML was cleaned (`betterletter_core::html`), the
 //! page's own JavaScript is off, and the content policy it comes with stops the network until the user wants pictures.
 
 #[cfg(target_os = "macos")]
@@ -14,16 +14,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use gpui_webview::WebView;
-use poczta_core::html::Clean;
-use poczta_core::engine::Engine;
-use poczta_core::{AttachmentId, File};
+use betterletter_core::html::Clean;
+use betterletter_core::engine::Engine;
+use betterletter_core::{AttachmentId, File};
 use rust_i18n::t;
 use wry::http::{Request, Response};
 use wry::{NewWindowResponse, RequestAsyncResponder, WebViewBuilder};
 
 const SCRIPT: &str = include_str!("page.js");
 /// Our own address space: the page and the pictures inside the message.
-const SCHEME: &str = "poczta";
+const SCHEME: &str = "betterletter";
 /// No message is higher than this; a page that says so is broken or means harm.
 const TALLEST: f32 = 200_000.;
 
@@ -111,7 +111,7 @@ impl HtmlPage {
                 }
             })
             .with_navigation_handler(move |url| {
-                let own = url.starts_with("poczta://") || url.starts_with("http://poczta.localhost") || url == "about:blank";
+                let own = url.starts_with("betterletter://") || url.starts_with("http://betterletter.localhost") || url == "about:blank";
                 if !own {
                     let _ = clicked.try_send(Heard::Open(url));
                 }
@@ -129,7 +129,7 @@ impl HtmlPage {
             Ok(view) => Some(cx.new(|_| view)),
             Err(error) => {
                 if !cfg!(test) {
-                    eprintln!("poczta: no web view: {error}");
+                    eprintln!("betterletter: no web view: {error}");
                 }
                 None
             }
@@ -220,7 +220,7 @@ impl HtmlPage {
         if let Some(view) = &self.view
             && let Err(error) = view.read(cx).raw().print()
         {
-            eprintln!("poczta: {error}");
+            eprintln!("betterletter: {error}");
         }
     }
 
@@ -316,7 +316,7 @@ fn answer(served: &Mutex<Served>, engine: &Engine, request: &Request<Vec<u8>>, r
                 Some((_, None)) => {
                     served.waiting.entry(id).or_default().push(responder);
                     if let Err(error) = engine.fetch_file(id) {
-                        eprintln!("poczta: {error}");
+                        eprintln!("betterletter: {error}");
                     }
                 }
                 None => responder.respond(empty(404)),
@@ -387,11 +387,11 @@ fn document(number: u64, clean: &Clean, files: &[File], look: &Look) -> String {
         "<!doctype html><html data-page=\"{number}\" data-quoted=\"{quoted}\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><style>\
          :root {{ color-scheme: {scheme}; }} html {{ background: transparent; overflow-y: hidden; }} \
          body {{ margin: 0; font: 14px -apple-system, system-ui, 'Segoe UI', sans-serif; color: {text}; overflow-wrap: break-word; }} \
-         #poczta {{ display: flow-root; box-sizing: border-box; {paper} }} a {{ color: {link}; }} {plain} \
-         .poczta-fold {{ margin: 8px 0 2px; }} .poczta-fold > summary {{ display: inline-block; list-style: none; padding: 0 8px; border-radius: 6px; background: {fill}; color: {muted}; font: 11px/18px -apple-system, system-ui, sans-serif; letter-spacing: 1px; cursor: default; user-select: none; -webkit-user-select: none; }} \
-         .poczta-fold > summary::-webkit-details-marker {{ display: none; }} .poczta-fold[open] > summary {{ margin-bottom: 8px; }}\
-         </style></head><body><div id=\"poczta\">{body}</div></body></html>",
-        quoted = poczta_core::html::escape(&t!("reader.quoted")),
+         #betterletter {{ display: flow-root; box-sizing: border-box; {paper} }} a {{ color: {link}; }} {plain} \
+         .betterletter-fold {{ margin: 8px 0 2px; }} .betterletter-fold > summary {{ display: inline-block; list-style: none; padding: 0 8px; border-radius: 6px; background: {fill}; color: {muted}; font: 11px/18px -apple-system, system-ui, sans-serif; letter-spacing: 1px; cursor: default; user-select: none; -webkit-user-select: none; }} \
+         .betterletter-fold > summary::-webkit-details-marker {{ display: none; }} .betterletter-fold[open] > summary {{ margin-bottom: 8px; }}\
+         </style></head><body><div id=\"betterletter\">{body}</div></body></html>",
+        quoted = betterletter_core::html::escape(&t!("reader.quoted")),
         body = with_pictures(&clean.html, files),
     )
 }
@@ -470,14 +470,14 @@ fn sweep(window: &mut Window, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use gpui_kit::Keystroke;
-    use poczta_core::File;
+    use betterletter_core::File;
 
     use super::{Said, keystroke, policy, with_pictures};
 
     #[test]
     fn the_policy_lets_pictures_from_the_network_in_only_when_asked() {
         assert!(!policy(false).contains("http"));
-        assert!(policy(true).contains("img-src poczta: data: https: http:"));
+        assert!(policy(true).contains("img-src betterletter: data: https: http:"));
         assert!(policy(true).starts_with("default-src 'none'") && !policy(true).contains("script-src"));
     }
 
@@ -485,7 +485,7 @@ mod tests {
     fn pictures_inside_the_message_get_our_address() {
         let files = [File { id: 7, cid: Some("logo@x".into()), ..File::default() }];
         let html = r#"<img src="cid:logo%40x"><p>cid:logo@x</p><td background='cid:none@x'><a style="background:url(cid:logo@x)">"#;
-        assert_eq!(with_pictures(html, &files), r#"<img src="poczta://localhost/picture/7"><p>cid:logo@x</p><td background='cid:none@x'><a style="background:url(poczta://localhost/picture/7)">"#);
+        assert_eq!(with_pictures(html, &files), r#"<img src="betterletter://localhost/picture/7"><p>cid:logo@x</p><td background='cid:none@x'><a style="background:url(betterletter://localhost/picture/7)">"#);
     }
 
     #[test]

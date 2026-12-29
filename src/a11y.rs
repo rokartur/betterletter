@@ -28,7 +28,7 @@ fn system_reduces_motion() -> bool {
 #[cfg(all(target_os = "macos", not(test)))]
 fn system_reduces_motion() -> bool {
     #[cfg(feature = "driver")]
-    if std::env::var_os("POCZTA_STILL").is_some() {
+    if std::env::var_os("BETTERLETTER_STILL").is_some() {
         return true;
     }
     objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()

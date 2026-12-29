@@ -1,11 +1,11 @@
 //! The head of a message being written: from whom, to whom, the subject.
 
+use betterletter_core::Priority;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::Priority;
 
 use super::Composer;
 use crate::post::sign_of;

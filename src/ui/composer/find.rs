@@ -3,10 +3,10 @@
 
 use std::ops::Range;
 
+use betterletter_core::find;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::{EditorState, TextDecoration, TextDecorationCollection};
 use gpui_kit::*;
-use poczta_core::find;
 
 use super::Composer;
 use crate::ui::find::{FindEvent, marker};

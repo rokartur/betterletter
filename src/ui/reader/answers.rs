@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use betterletter_core::{Account, Address, BodyState, Draft, Error, File, Kind, Message, MessageId, Reason, compose, html};
 use gpui_kit::base::TextSelection;
 use gpui_kit::*;
-use poczta_core::{Account, Address, BodyState, Draft, Error, File, Kind, Message, MessageId, Reason, compose, html};
 use rust_i18n::t;
 
 use super::{Reader, ReaderEvent};
@@ -343,7 +343,7 @@ impl Reader {
         let asked = cx.background_spawn(async move {
             engine.unsubscribe(&url)?;
             // The other programs of the user learn of it too.
-            engine.change(&[id], poczta_core::store::Change::Add(poczta_core::Flags::UNSUBSCRIBED)).map(|_| ())
+            engine.change(&[id], betterletter_core::store::Change::Add(betterletter_core::Flags::UNSUBSCRIBED)).map(|_| ())
         });
         cx.spawn(async move |this, cx| {
             let asked = asked.await;

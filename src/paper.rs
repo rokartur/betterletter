@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use base64::Engine as _;
+use betterletter_core::engine::Engine;
+use betterletter_core::{Error, File, Message, MessageId, Reason, html};
 use gpui_kit::{App, Task, Window};
-use poczta_core::engine::Engine;
-use poczta_core::{Error, File, Message, MessageId, Reason, html};
 
 use crate::files;
 use crate::ui::reader::head_lines;
@@ -56,8 +56,8 @@ fn plain(message: &Message, text: &str, files: &[File]) -> String {
 fn sheet(message: &Message, text: &str, files: &[File]) -> String {
     let rows: String = head_lines(message).into_iter().map(|(name, value)| format!("<tr><th>{}</th><td>{}</td></tr>", html::escape(&name), html::escape(&value))).collect();
     let files: String = named(files).iter().map(|file| format!("<li>{}</li>", html::escape(file))).collect();
-    let files = if files.is_empty() { files } else { format!("<ul class=\"poczta-files\">{files}</ul>") };
-    format!("<section><table class=\"poczta-head\">{rows}</table><div>{text}</div>{files}</section>")
+    let files = if files.is_empty() { files } else { format!("<ul class=\"betterletter-files\">{files}</ul>") };
+    format!("<section><table class=\"betterletter-head\">{rows}</table><div>{text}</div>{files}</section>")
 }
 
 /// The pictures inside a message go into the page itself, as it may read no files.
@@ -80,9 +80,9 @@ fn page(sheets: &[String], pictures: bool) -> String {
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {from}; style-src 'unsafe-inline'\"><style>\
          body{{font:13px/1.5 -apple-system,\"Helvetica Neue\",Arial,sans-serif;color:#111;margin:0;overflow-wrap:anywhere}}\
          section+section{{margin-top:32px;padding-top:24px;border-top:1px solid #bbb}}\
-         .poczta-head{{border-collapse:collapse;margin:0 0 16px;padding:0 0 12px;font-size:12px;width:100%;border-bottom:1px solid #ddd}}\
-         .poczta-head th{{text-align:left;color:#666;font-weight:500;padding:1px 16px 1px 0;vertical-align:top;white-space:nowrap;width:1%}}\
-         .poczta-head td{{padding:1px 0}} .poczta-files{{margin:16px 0 0;padding:8px 0 0 16px;border-top:1px solid #ddd;font-size:12px;color:#444}}\
+         .betterletter-head{{border-collapse:collapse;margin:0 0 16px;padding:0 0 12px;font-size:12px;width:100%;border-bottom:1px solid #ddd}}\
+         .betterletter-head th{{text-align:left;color:#666;font-weight:500;padding:1px 16px 1px 0;vertical-align:top;white-space:nowrap;width:1%}}\
+         .betterletter-head td{{padding:1px 0}} .betterletter-files{{margin:16px 0 0;padding:8px 0 0 16px;border-top:1px solid #ddd;font-size:12px;color:#444}}\
          img{{max-width:100%;height:auto}} pre{{white-space:pre-wrap}}</style></head><body>{}</body></html>",
         sheets.concat()
     )
@@ -137,6 +137,7 @@ mod macos {
     use std::path::PathBuf;
     use std::time::Duration;
 
+    use betterletter_core::{Error, Reason};
     use block2::DynBlock;
     use gpui_kit::{App, AppContext as _, Task, Window};
     use objc2::rc::Retained;
@@ -145,7 +146,6 @@ mod macos {
     use objc2_app_kit::{NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode};
     use objc2_foundation::{NSCopying as _, NSError, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
     use objc2_web_kit::{WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
-    use poczta_core::{Error, Reason};
 
     /// A page that does not come up by then has a picture that never answers; it is printed without it.
     const PATIENCE: Duration = Duration::from_secs(20);
@@ -249,7 +249,7 @@ mod macos {
         let late = tell_late(printer.ivars().told.clone(), cx);
         cx.spawn(async move |_| {
             if let Ok(Told::Failed(why)) = told.recv().await {
-                eprintln!("poczta: the page was not laid out: {why}");
+                eprintln!("betterletter: the page was not laid out: {why}");
                 return Err(Error::Store(Reason::NotMade.into()));
             }
             drop(late);
@@ -294,7 +294,7 @@ mod macos {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Address, File, Message};
+    use betterletter_core::{Address, File, Message};
 
     use super::{embed, page, plain, sheet};
 
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn pictures_of_the_message_are_in_the_page_and_others_only_when_wanted() {
-        let path = std::env::temp_dir().join(format!("poczta-paper-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("betterletter-paper-{}.png", std::process::id()));
         std::fs::write(&path, b"png").unwrap();
         let logo = File { path: Some(path.clone()), ..file("logo.png", Some("logo@x")) };
         assert_eq!(embed("<img src=\"cid:logo@x\">".into(), &[logo]), "<img src=\"data:image/png;base64,cG5n\">");

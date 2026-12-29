@@ -4,14 +4,14 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
+use betterletter_core::engine::Status;
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{InteractiveElementExt as _, ResizeHandleRenderer, ResizeHandleState, Transition, resize_handle, transition};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Status;
 
-use super::Poczta;
+use super::BetterLetter;
 use crate::settings::{self, Layout, Settings};
 use crate::ui::accounts::AccountForm;
 use crate::ui::icons::AppIcon;
@@ -77,8 +77,8 @@ impl Render for Edge {
     }
 }
 
-impl Poczta {
-    fn render_nav(&self, cx: &mut Context<Poczta>) -> Div {
+impl BetterLetter {
+    fn render_nav(&self, cx: &mut Context<BetterLetter>) -> Div {
         let toggle = ui::icon_button("toggle-sidebar", Variant::Ghost, IconName::PanelLeft, tr!("command.sidebar"))
             .tooltip_with_action(tr!("command.sidebar"), &keys::ToggleSidebar, None)
             .on_click(|_, window, cx| window.dispatch_action(Box::new(keys::ToggleSidebar), cx));
@@ -90,7 +90,7 @@ impl Poczta {
     }
 
     /// The sidebar under the bar whose buttons stay when it goes.
-    fn render_sidebar(&self, window: &mut Window, cx: &mut Context<Poczta>) -> Div {
+    fn render_sidebar(&self, window: &mut Window, cx: &mut Context<BetterLetter>) -> Div {
         let footer = self.render_footer(window, cx);
         let theme = cx.theme();
         v_flex()
@@ -103,7 +103,7 @@ impl Poczta {
             .child(footer)
     }
 
-    fn render_footer(&self, window: &mut Window, cx: &mut Context<Poczta>) -> Div {
+    fn render_footer(&self, window: &mut Window, cx: &mut Context<BetterLetter>) -> Div {
         let post = self.post.read(cx);
         let offline: Vec<&str> = post.accounts.iter().filter(|account| matches!(post.status(account.id), Status::Offline(_))).map(|account| account.title()).collect();
         let working = post.working();
@@ -156,7 +156,7 @@ impl Poczta {
     }
 
     /// The list or the outbox under its bar, which leaves `left` free at its start. `more` stands at the end of the bar.
-    fn render_list(&self, left: Pixels, more: Option<TitleBar>, window: &mut Window, cx: &mut Context<Poczta>) -> Div {
+    fn render_list(&self, left: Pixels, more: Option<TitleBar>, window: &mut Window, cx: &mut Context<BetterLetter>) -> Div {
         let bar = if self.sending { self.outbox.update(cx, |outbox, cx| outbox.render_bar(left, cx)) } else { self.list.update(cx, |list, cx| list.render_bar(left, window, cx)) };
         let bar = match more {
             // A title bar keeps its width to itself, so what shares the row stands around it.
@@ -182,7 +182,7 @@ impl Poczta {
 
     /// The conversation under its bar, or the message of the outbox. While something is written it stands here, whatever
     /// the list shows.
-    fn render_reader(&self, cx: &mut Context<Poczta>) -> Div {
+    fn render_reader(&self, cx: &mut Context<BetterLetter>) -> Div {
         if self.sending && !self.reader.read(cx).is_writing() {
             let bar = self.outbox.update(cx, |outbox, cx| outbox.render_letter_bar(cx));
             let letter = self.outbox.read(cx).render_letter(cx);
@@ -197,7 +197,7 @@ impl Poczta {
         self.layout(cx) == Layout::Side && window.viewport_size().width < px(self.panes.sidebar + LIST.start) + READER
     }
 
-    pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if !self.is_narrow(window, cx) {
             return settings::change(cx, |settings| settings.sidebar ^= true);
         }
@@ -209,7 +209,7 @@ impl Poczta {
         cx.notify();
     }
 
-    pub(super) fn shut_drawer(&mut self, window: &mut Window, cx: &mut Context<Poczta>) {
+    pub(super) fn shut_drawer(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if std::mem::take(&mut self.drawer) {
             self.focus_list(window, cx);
             cx.notify();
@@ -218,7 +218,7 @@ impl Poczta {
 
     /// The panes beside each other, or the conversation under the list. The sidebar slides out and in at the side, and
     /// the buttons over it stay where they are.
-    fn render_panes(&mut self, window: &mut Window, cx: &mut Context<Poczta>) -> AnyElement {
+    fn render_panes(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) -> AnyElement {
         let layout = self.layout(cx);
         let narrow = self.is_narrow(window, cx);
         self.drawer &= narrow;
@@ -308,7 +308,7 @@ impl Poczta {
     }
 
     /// The handle over the edge `along` the panes' axis from their start and `across` from it.
-    fn edge(&self, edge: Edge, along: Pixels, across: Pixels, cx: &mut Context<Poczta>) -> Div {
+    fn edge(&self, edge: Edge, along: Pixels, across: Pixels, cx: &mut Context<BetterLetter>) -> Div {
         let axis = if edge == Edge::Stack { Axis::Vertical } else { Axis::Horizontal };
         let handle = resize_handle(edge.id(), axis).with_appearance(divider(axis)).on_drag(edge, |edge: &Edge, _, _, cx| cx.new(|_| *edge)).on_double_click(cx.listener(move |this, _, _, cx| {
             let usual = Settings::default();
@@ -328,7 +328,7 @@ impl Poczta {
     }
 
     /// Follows the pointer with an edge. The sidebar's goes away when it is pushed into the side of the window.
-    fn drag_edge(&mut self, edge: Edge, to: Point<Pixels>, window: &Window, cx: &mut Context<Poczta>) {
+    fn drag_edge(&mut self, edge: Edge, to: Point<Pixels>, window: &Window, cx: &mut Context<BetterLetter>) {
         let narrow = self.is_narrow(window, cx);
         let (shown, compact) = (cx.global::<Settings>().sidebar && !narrow, cx.global::<Settings>().compact);
         let limited = |to: f32, range: Range<f32>| to.clamp(range.start, range.end);
@@ -350,7 +350,7 @@ impl Poczta {
     }
 
     /// Remembers the sizes once the edges rest.
-    fn save_panes(&mut self, cx: &mut Context<Poczta>) {
+    fn save_panes(&mut self, cx: &mut Context<BetterLetter>) {
         self.saving_panes = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(400)).await;
             let _ = this.update(cx, |this, cx| {
@@ -363,7 +363,7 @@ impl Poczta {
     }
 
     /// A window without an account: who we are, and the form for the first address.
-    fn render_welcome(&self, form: Entity<AccountForm>, cx: &mut Context<Poczta>) -> Div {
+    fn render_welcome(&self, form: Entity<AccountForm>, cx: &mut Context<BetterLetter>) -> Div {
         let theme = cx.theme();
         let tile = div().size_12().flex().items_center().justify_center().rounded(theme.radius_lg).border_1().border_color(theme.border).bg(theme.muted).child(Icon::new(AppIcon::Mail).size_6());
         let without = ui::button("without-account", Variant::Ghost, tr!("account.without")).text_color(theme.muted_foreground).on_click(cx.listener(|this, _, window, cx| {
@@ -387,15 +387,15 @@ impl Poczta {
         )
     }
 
-    fn page_reader(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Poczta>) {
+    fn page_reader(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<BetterLetter>) {
         if event.keystroke.key == "space" && self.list.read(cx).is_focused(window, cx) && self.reader.update(cx, |reader, cx| reader.page(event.keystroke.modifiers.shift, cx)) {
             cx.stop_propagation();
         }
     }
 }
 
-impl Render for Poczta {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Poczta>) -> impl IntoElement {
+impl Render for BetterLetter {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) -> impl IntoElement {
         let body = if let Some(form) = self.welcome.clone() {
             self.render_welcome(form, cx).into_any_element()
         } else if self.only.is_some() {

@@ -1,9 +1,9 @@
 //! The dialog that makes a folder: what it is called, and the account or the folder it goes into.
 
+use betterletter_core::{AccountId, Error, Folder, FolderId, Place, Reason};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{IconName, StyledExt as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::{AccountId, Error, Folder, FolderId, Place, Reason};
 
 use super::rows::{Heading, icon_of, nested};
 use crate::errors::explain;
@@ -69,7 +69,7 @@ impl NewFolder {
             Ok(folder) => {
                 unfold(self.location, cx);
                 // The window with the sidebar is the one being drawn, most likely.
-                cx.defer(move |cx| windows::in_main(cx, move |poczta, _, cx| poczta.reveal(Place::Folder(folder), cx)));
+                cx.defer(move |cx| windows::in_main(cx, move |betterletter, _, cx| betterletter.reveal(Place::Folder(folder), cx)));
                 true
             }
             Err(error) => {

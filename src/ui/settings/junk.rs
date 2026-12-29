@@ -1,11 +1,11 @@
 //! The page of the junk filter and of the senders the user blocked.
 
+use betterletter_core::engine::Unwanted;
+use betterletter_core::store::Mark;
+use betterletter_core::{Action, Address};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::*;
-use poczta_core::engine::Unwanted;
-use poczta_core::store::Mark;
-use poczta_core::{Action, Address};
 
 use super::SettingsWindow;
 use super::fields::{addresses, pick, switch};
@@ -94,7 +94,7 @@ pub fn page(actions: Option<&Entity<ActionList>>, page: &WeakEntity<SettingsWind
         let list = Post::of(cx).read(cx).senders.iter().filter(|sender| sender.blocked).map(|sender| sender.address.clone()).collect();
         let mark = |address: &Address, on: bool, cx: &mut App| {
             if let Err(error) = Post::of(cx).read(cx).engine.mark_sender(address, Mark::Blocked(on)) {
-                eprintln!("poczta: {error}");
+                eprintln!("betterletter: {error}");
             }
         };
         addresses("blocked-senders", tr!("settings.blocked"), tr!("settings.blocked_none"), list, move |address, cx| mark(&address, true, cx), move |address, cx| mark(address, false, cx), window, cx)

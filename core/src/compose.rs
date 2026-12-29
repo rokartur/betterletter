@@ -188,7 +188,7 @@ pub fn message_id(from: &Address) -> String {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).expect("the system has random numbers");
     let id: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("{id}@{}", address::split(&from.email).map_or("poczta.invalid".into(), |(_, domain)| ascii_domain(domain)))
+    format!("{id}@{}", address::split(&from.email).map_or("betterletter.invalid".into(), |(_, domain)| ascii_domain(domain)))
 }
 
 /// The message as sent, or with `bcc` as filed among the sent ones and in the drafts, where the hidden recipients show.
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_built_message_reads_back_the_same() {
-        let folder = std::env::temp_dir().join(format!("poczta-compose-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-compose-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("Zażółć.pdf");
         std::fs::write(&path, [0, 1, 2, 255]).unwrap();
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_forward_carries_the_pictures_of_its_text() {
-        let folder = std::env::temp_dir().join(format!("poczta-forward-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-forward-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("logo.png");
         std::fs::write(&path, [1]).unwrap();
@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn a_preview_stands_under_the_line_of_its_link() {
-        let folder = std::env::temp_dir().join(format!("poczta-card-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-card-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("card.jpg");
         std::fs::write(&path, [1]).unwrap();

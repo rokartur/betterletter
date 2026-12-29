@@ -1,9 +1,9 @@
 //! What the user does to conversations, from whichever view: one place that knows how each act changes the mail, what
 //! the toast says, and how to take it back.
 
+use betterletter_core::store::{Change, Undo};
+use betterletter_core::{Color, Conversation, Error, Flags, FolderId, MessageId, Place, Role};
 use gpui_kit::{App, SharedString};
-use poczta_core::store::{Change, Undo};
-use poczta_core::{Color, Conversation, Error, Flags, FolderId, MessageId, Place, Role};
 use rust_i18n::t;
 
 use crate::dates;
@@ -105,7 +105,7 @@ pub fn act(act: Act, conversations: &[Conversation], cx: &App) -> Result<Done, E
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Color, Conversation};
+    use betterletter_core::{Color, Conversation};
 
     use super::Act;
 

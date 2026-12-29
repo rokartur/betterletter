@@ -1,7 +1,7 @@
 //! What each provider wants from someone who signs in with a mail app, and where to get it.
 
+use betterletter_core::Provider;
 use gpui_kit::SharedString;
-use poczta_core::Provider;
 
 use crate::tr;
 
@@ -79,7 +79,7 @@ pub fn tidy(provider: Provider, typed: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::Provider;
+    use betterletter_core::Provider;
 
     use super::{password, place, tidy};
 

@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Address, Flags, Message, MessageId, Priority, Role as Purpose, Seal, find, html};
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _};
@@ -13,8 +15,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Address, Flags, Message, MessageId, Priority, Role as Purpose, Seal, find, html};
 use rust_i18n::t;
 
 use super::find::Spot;
@@ -484,7 +484,7 @@ fn plain(text: String) -> AnyElement {
 fn chosen_headers(entry: &Entry, cx: &App) -> Option<Vec<Div>> {
     let headers = entry.headers.as_ref()?;
     let names = &cx.global::<Settings>().headers;
-    let lines: Vec<Div> = names.iter().filter_map(|name| Some(header_line(name.clone().into(), plain(poczta_core::mime::header(headers, name)?), cx))).collect();
+    let lines: Vec<Div> = names.iter().filter_map(|name| Some(header_line(name.clone().into(), plain(betterletter_core::mime::header(headers, name)?), cx))).collect();
     (!lines.is_empty()).then_some(lines)
 }
 

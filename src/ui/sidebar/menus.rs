@@ -1,10 +1,10 @@
 //! What a right click offers on the rows of the sidebar.
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Account, AccountId, Address, Color, Folder, FolderId, Place, Role as Purpose, Smart, SmartId};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Account, AccountId, Address, Color, Folder, FolderId, Place, Role as Purpose, Smart, SmartId};
 
 use super::drag::{Order, step};
 use super::new_folder::{self, Location};

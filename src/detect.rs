@@ -3,11 +3,11 @@
 
 use std::ops::Range;
 
+use betterletter_core::detect::{self, Carrier};
+use betterletter_core::ics::When;
 use gpui_kit::{App, AppContext as _, Task};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use poczta_core::detect::{self, Carrier};
-use poczta_core::ics::When;
 
 /// Longer texts are not looked through.
 const LONGEST: usize = 40_000;
@@ -234,9 +234,9 @@ mod system {
 
 #[cfg(test)]
 mod tests {
+    use betterletter_core::ics::When;
     use jiff::civil::date;
     use jiff::tz::TimeZone;
-    use poczta_core::ics::When;
 
     use super::{Found, What, is_phone, says_when, sorted};
 

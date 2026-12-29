@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use betterletter_core::{AccountId, Color, Folder, FolderId, Place, Role as Purpose};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, ElementId, SharedString};
-use poczta_core::{AccountId, Color, Folder, FolderId, Place, Role as Purpose};
 
 use crate::acts::Act;
 use crate::post::Post;
@@ -235,7 +235,7 @@ pub fn rows(post: &Post, cx: &App) -> Vec<Row> {
     let of = |place: Place| spot(place, post, cx);
     if any {
         rows.push(Row::Spot(of(Place::Role(Purpose::Inbox))));
-        let vips: Vec<&poczta_core::store::Sender> = post.vips().collect();
+        let vips: Vec<&betterletter_core::store::Sender> = post.vips().collect();
         if !vips.is_empty() {
             let fold = Fold::new("vips", true, cx);
             let folded = fold.folded;

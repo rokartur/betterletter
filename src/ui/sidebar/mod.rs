@@ -13,6 +13,8 @@ pub use rows::{icon_of, nested, spot};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use betterletter_core::engine::{Status, TaskKind};
+use betterletter_core::{AccountId, Conversation, Error, FolderId, Place, SmartId};
 use gpui_kit::base::actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectUp};
 use gpui_kit::base::{ElementExt as _, ObservedElement, TestSupportExt as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
@@ -22,8 +24,6 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Status, TaskKind};
-use poczta_core::{AccountId, Conversation, Error, FolderId, Place, SmartId};
 
 use crate::acts::Act;
 use crate::errors::explain;
@@ -157,7 +157,7 @@ impl Sidebar {
         self.gone.retain(|row| !here.contains(&row.key()));
         // A deleted folder leaves nothing to show.
         if self.current.as_ref().is_some_and(|place| !matches!(place, Place::Search { .. }) && !self.post.read(cx).has(place)) {
-            cx.emit(SidebarEvent::Open(Place::Role(poczta_core::Role::Inbox)));
+            cx.emit(SidebarEvent::Open(Place::Role(betterletter_core::Role::Inbox)));
         }
         cx.notify();
     }

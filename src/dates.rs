@@ -2,10 +2,10 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI8, Ordering::Relaxed};
 
+use betterletter_core::ics::{Every, Repeat, When};
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _, ZonedDateTime};
-use poczta_core::ics::{Every, Repeat, When};
 use rust_i18n::t;
 
 const MONTHS: [(&str, &str); 12] = [
@@ -318,8 +318,8 @@ pub fn later(now: &ZonedDateTime) -> Vec<(&'static str, i64)> {
 mod tests {
     use jiff::ZonedDateTime;
 
+    use betterletter_core::ics::{Every, Repeat, When};
     use jiff::civil::{Weekday, date};
-    use poczta_core::ics::{Every, Repeat, When};
 
     use super::{DAY_FIRST, Relaxed, Section, WHOLE_DAY, full, later, long, month, remind, repeat, short, span, under_heading};
 

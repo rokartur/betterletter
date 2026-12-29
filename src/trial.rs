@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::Engine;
+use betterletter_core::fake::{EVERYTHING, Fake, Pop};
+use betterletter_core::{Conversation, Listing, Place, Role};
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, MouseButton, Pixels, Point, Role as Purpose, SystemNotificationResponse, TestAppContext, Window, point, px, size};
-use poczta_core::engine::Engine;
-use poczta_core::fake::{EVERYTHING, Fake, Pop};
-use poczta_core::{Conversation, Listing, Place, Role};
 
 use crate::post::Post;
 use crate::settings::{self, Notify, Reading, Settings};
@@ -37,7 +37,7 @@ impl Trial {
     /// The app as somebody new finds it, but for what `change` does to the settings, once the inbox is there.
     fn start(name: &str, cx: &TestAppContext, change: impl FnOnce(&mut Settings)) -> Trial {
         let language = crate::tests::language("en");
-        let home = std::env::temp_dir().join(format!("poczta-trial-{name}-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("betterletter-trial-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         // High enough for every line of the inbox.
@@ -228,13 +228,13 @@ impl Trial {
         let raw = format!(
             "From: {from}\r\nTo: Anna Nowak <anna@nowak.example>\r\nSubject: {subject}\r\nMessage-ID: <{id}@try.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n"
         );
-        self.servers[OWN].state().deliver("INBOX", &[], poczta_core::oauth::now(), raw);
+        self.servers[OWN].state().deliver("INBOX", &[], betterletter_core::oauth::now(), raw);
     }
 
     /// The marks a message has in this folder of the server of nowak.example; none when it is not there.
     fn marks(&self, path: &str, words: &str) -> Option<Vec<String>> {
         let mut state = self.servers[OWN].state();
-        let item = state.folder(path).items.iter().find(|item| poczta_core::mime::headers(&item.raw).subject.contains(words))?;
+        let item = state.folder(path).items.iter().find(|item| betterletter_core::mime::headers(&item.raw).subject.contains(words))?;
         Some(item.flags.iter().cloned().collect())
     }
 
@@ -390,7 +390,7 @@ fn words_get_their_looks_while_they_are_typed(cx: &mut TestAppContext) {
     assert!(app.text(TEXT).unwrap().starts_with(typed), "{:?}", app.text(TEXT));
     app.press("cmd-enter");
     app.until("the message to leave", |app| !app.sent().is_empty());
-    let sent = poczta_core::mime::Whole::parse(app.sent().remove(0).into_bytes()).unwrap().body();
+    let sent = betterletter_core::mime::Whole::parse(app.sent().remove(0).into_bytes()).unwrap().body();
     let html = sent.html.unwrap_or_default();
     assert!(html.contains("To jest <b>gruby <i>i pochyly</i></b> tekst.") && html.contains("<u>Kreska</u>") && html.contains("<li>dwa</li></ul><div>koniec</div>"), "{html}");
 }
@@ -479,7 +479,7 @@ fn mail_dragged_out_of_the_window_becomes_a_file(cx: &mut TestAppContext) {
     app.deliver("out", "Helena Maj <helena@pracowniamaj.example>", &subject, "Sa u portiera.");
     let from = app.line(&subject).center();
     app.drag(from, point(px(-30.), from.y));
-    let made = std::fs::read_dir(std::env::temp_dir().join("poczta-share"))
+    let made = std::fs::read_dir(std::env::temp_dir().join("betterletter-share"))
         .unwrap()
         .flatten()
         .map(|folder| folder.path().join(format!("{}.eml", subject.replace([':', '/'], "-"))))

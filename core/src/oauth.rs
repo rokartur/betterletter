@@ -193,7 +193,7 @@ impl Pending {
         };
         let text = crate::html::escape(if answer.is_ok() { &page.done } else { &page.failed });
         let body = format!(
-            "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Poczta</title><style>body{{font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;margin:0}}</style><p>{text}"
+            "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>BetterLetter</title><style>body{{font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;margin:0}}</style><p>{text}"
         );
         let _ = stream.write_all(
             format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes(),

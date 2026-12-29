@@ -1,8 +1,8 @@
 //! The menu bar. macOS shows it at the top of the screen; elsewhere the keys and the palette do its work.
 
+use betterletter_core::{Color, Sort};
 use gpui_kit::component::input;
 use gpui_kit::{App, Global, Menu, MenuItem, OsAction, SystemMenuType};
-use poczta_core::{Color, Sort};
 
 use crate::keys::*;
 use crate::post::Post;
@@ -78,7 +78,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             .chain([MenuItem::separator(), MenuItem::action(tr!("list.unflag"), SetFlag(None))]),
     );
     vec![
-        Menu::new("Poczta").items([
+        Menu::new("BetterLetter").items([
             MenuItem::action(tr!("menu.about"), About),
             MenuItem::separator(),
             MenuItem::action(tr!("command.settings"), OpenSettings),

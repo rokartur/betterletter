@@ -1,20 +1,20 @@
 //! The engine against a real mail server on this computer, between two of its mailboxes. It moves and deletes mail, so
 //! it takes nothing but `localhost`:
 //!
-//!     POCZTA_LIVE="anna@example.org:password jan@example.org:password" POCZTA_PORTS="993 143 465 587" \
-//!         cargo test -p poczta-core --test live -- --ignored --nocapture
+//!     BETTERLETTER_LIVE="anna@example.org:password jan@example.org:password" BETTERLETTER_PORTS="993 143 465 587" \
+//!         cargo test -p betterletter-core --test live -- --ignored --nocapture
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use poczta_core::compose;
-use poczta_core::engine::{Apps, Engine, Event, Kept, Options, Side, Status, check};
-use poczta_core::keyring::Nobody;
-use poczta_core::secrets::Memory;
-use poczta_core::store::Change;
-use poczta_core::{Account, AccountId, Conversation, Draft, Error, Flags, Folder, Listing, MessageId, Place, Role, Scope, Security, Server};
+use betterletter_core::compose;
+use betterletter_core::engine::{Apps, Engine, Event, Kept, Options, Side, Status, check};
+use betterletter_core::keyring::Nobody;
+use betterletter_core::secrets::Memory;
+use betterletter_core::store::Change;
+use betterletter_core::{Account, AccountId, Conversation, Draft, Error, Flags, Folder, Listing, MessageId, Place, Role, Scope, Security, Server};
 
 struct Desk {
     engine: Engine,
@@ -32,7 +32,7 @@ impl Drop for Desk {
 
 impl Desk {
     fn new(name: &str) -> Desk {
-        let home = std::env::temp_dir().join(format!("poczta-live-{name}-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("betterletter-live-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         let (engine, news) = Engine::open(&home, Arc::new(Memory::default()), Arc::new(Nobody), Apps::default(), Options::default()).unwrap();
         Desk { engine, news, seen: Vec::new(), home }
@@ -83,9 +83,13 @@ impl Desk {
 #[test]
 #[ignore = "needs a mail server on this computer"]
 fn two_mailboxes_of_a_real_server() {
-    let people: Vec<(String, String)> =
-        std::env::var("POCZTA_LIVE").expect("POCZTA_LIVE").split_whitespace().map(|entry| entry.split_once(':').unwrap()).map(|(email, password)| (email.into(), password.into())).collect();
-    let ports: Vec<u16> = std::env::var("POCZTA_PORTS").expect("POCZTA_PORTS").split_whitespace().map(|port| port.parse().unwrap()).collect();
+    let people: Vec<(String, String)> = std::env::var("BETTERLETTER_LIVE")
+        .expect("BETTERLETTER_LIVE")
+        .split_whitespace()
+        .map(|entry| entry.split_once(':').unwrap())
+        .map(|(email, password)| (email.into(), password.into()))
+        .collect();
+    let ports: Vec<u16> = std::env::var("BETTERLETTER_PORTS").expect("BETTERLETTER_PORTS").split_whitespace().map(|port| port.parse().unwrap()).collect();
     let [(anna, anna_password), (jan, jan_password)] = &people[..] else { panic!("two mailboxes") };
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
 
@@ -248,7 +252,7 @@ fn two_mailboxes_of_a_real_server() {
     let mut lost = Draft {
         account: from,
         from: anna.identities()[0].clone(),
-        to: vec![poczta_core::Address { name: String::new(), email: format!("nobody-{stamp}@example.org") }],
+        to: vec![betterletter_core::Address { name: String::new(), email: format!("nobody-{stamp}@example.org") }],
         subject: "Nikt".into(),
         text: "?".into(),
         ..Draft::default()
@@ -269,9 +273,9 @@ fn two_mailboxes_of_a_real_server() {
 #[test]
 #[ignore = "needs a mail server on this computer with some thousands of messages"]
 fn a_full_mailbox() {
-    let entry = std::env::var("POCZTA_LIVE").expect("POCZTA_LIVE");
+    let entry = std::env::var("BETTERLETTER_LIVE").expect("BETTERLETTER_LIVE");
     let (email, password) = entry.split_whitespace().next().and_then(|entry| entry.split_once(':')).unwrap();
-    let ports: Vec<u16> = std::env::var("POCZTA_PORTS").expect("POCZTA_PORTS").split_whitespace().map(|port| port.parse().unwrap()).collect();
+    let ports: Vec<u16> = std::env::var("BETTERLETTER_PORTS").expect("BETTERLETTER_PORTS").split_whitespace().map(|port| port.parse().unwrap()).collect();
     let mut account = Account { email: email.into(), imap: Server::new("localhost", ports[0], Security::Tls, ""), smtp: Server::new("localhost", ports[2], Security::Tls, ""), ..Account::default() };
     let kept = Kept::Password(password.into());
     if let Err((_, Error::Certificate(certificate))) = check(&account, &kept) {

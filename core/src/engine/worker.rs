@@ -290,7 +290,7 @@ impl Worker {
             return;
         }
         if let Err(error) = self.push().and_then(|_| self.upload()) {
-            eprintln!("poczta: {}: {error}", self.account.email);
+            eprintln!("betterletter: {}: {error}", self.account.email);
         }
     }
 
@@ -414,7 +414,7 @@ impl Worker {
             }
             Job::Carry(..) | Job::Strip(..) | Job::Rules(_) | Job::Rebuild(_) => self.inner.emit(Event::Refused(self.account.id, error)),
             Job::Receive => {
-                eprintln!("poczta: {}: new mail was not looked through: {error}", self.account.email);
+                eprintln!("betterletter: {}: new mail was not looked through: {error}", self.account.email);
                 // Better unsorted than unseen.
                 let fresh = self.inner.store.fresh(self.account.id).unwrap_or_default();
                 let _ = self.inner.store.settle_fresh(&fresh.iter().map(|(id, _)| *id).collect::<Vec<_>>());
@@ -422,7 +422,7 @@ impl Worker {
             }
             Job::Upload => self.add_in(Job::Upload, Duration::from_secs(15 * 60)),
             _ => {
-                eprintln!("poczta: {}: {job:?}: {error}", self.account.email);
+                eprintln!("betterletter: {}: {job:?}: {error}", self.account.email);
                 // Another device may have renamed or deleted the folder.
                 if matches!(job, Job::Sync(..)) && self.listed.is_some_and(|listed| listed.elapsed() > Duration::from_secs(60)) {
                     self.add(Job::Folders);

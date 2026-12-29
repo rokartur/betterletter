@@ -5,10 +5,10 @@ mod help;
 mod info;
 mod servers;
 
+use betterletter_core::{Account, AccountId};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, TitleBar, v_flex};
 use gpui_kit::*;
-use poczta_core::{Account, AccountId};
 
 pub use form::{AccountForm, Done};
 pub use info::{open as info, server_text};
@@ -55,7 +55,7 @@ fn open(of: Option<AccountId>, cx: &mut App) {
 /// Adds an account; while there is none, the main window itself asks for the first.
 pub fn add(cx: &mut App) {
     if Post::of(cx).read(cx).is_new(cx) {
-        return windows::with_main(cx, |poczta, window, cx| poczta.focus_list(window, cx));
+        return windows::with_main(cx, |betterletter, window, cx| betterletter.focus_list(window, cx));
     }
     open(None, cx);
 }

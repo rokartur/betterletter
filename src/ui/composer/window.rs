@@ -1,9 +1,9 @@
 //! A composer in a window of its own.
 
+use betterletter_core::Draft;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, v_flex};
 use gpui_kit::*;
-use poczta_core::Draft;
 
 use super::{Coming, Composer, ComposerEvent};
 use crate::errors::explain;

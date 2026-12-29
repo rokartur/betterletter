@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use betterletter_core::Attached;
 use gpui_kit::{AppContext as _, Context};
-use poczta_core::Attached;
 
 use super::{Coming, Composer, ComposerEvent};
 use crate::files;
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn a_file_comes_back_once_for_each_time_it_was_written() {
-        let path = std::env::temp_dir().join(format!("poczta-markup-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("betterletter-markup-{}.png", std::process::id()));
         std::fs::write(&path, b"one").unwrap();
         let mut marked = Marked { open: path.clone(), own: path.clone(), seen: stamp(&path) };
         assert_eq!(written(vec![marked.clone()]), []);

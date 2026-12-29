@@ -1,13 +1,13 @@
 //! The panel over the window to type into, from the Agent app: the commands, the mailboxes to go to, those to move or
 //! copy mail to, and the times to be reminded at.
 
+use betterletter_core::store::fold;
+use betterletter_core::{Conversation, Folder, FolderId, Place, Role as Purpose};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
-use poczta_core::store::fold;
-use poczta_core::{Conversation, Folder, FolderId, Place, Role as Purpose};
 
 use crate::acts::Act;
 use crate::keys::{COMMANDS, Group, ShowArchive, ShowDrafts, ShowEverything, ShowFlagged, ShowInbox, ShowJunk, ShowOutbox, ShowReminders, ShowSent, ShowTrash, ShowVips, mark};

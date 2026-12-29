@@ -45,14 +45,14 @@ pub fn install(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-/// Everything that moves takes `POCZTA_SLOW` times as long, for pictures of what is on its way.
+/// Everything that moves takes `BETTERLETTER_SLOW` times as long, for pictures of what is on its way.
 #[cfg(feature = "driver")]
 fn slow_down(cx: &mut App) {
     // Pictures of a window have nothing of what hangs out of it.
-    if std::env::var_os("POCZTA_INSIDE").is_some() {
+    if std::env::var_os("BETTERLETTER_INSIDE").is_some() {
         gpui_kit::base::set_popups_beyond_window(false, cx);
     }
-    let Some(times) = std::env::var("POCZTA_SLOW").ok().and_then(|times| times.parse::<u32>().ok()) else { return };
+    let Some(times) = std::env::var("BETTERLETTER_SLOW").ok().and_then(|times| times.parse::<u32>().ok()) else { return };
     let usual = gpui_kit::component::MotionTokens::default();
     Theme::update(cx, |theme| {
         theme.motion.duration_fast = usual.duration_fast * times;

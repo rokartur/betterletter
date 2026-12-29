@@ -1,13 +1,13 @@
 //! What the app is at: each account and how it is doing, mail on its way in and out of files, and the outbox.
 
+use betterletter_core::engine::{Status, Task as Work, TaskKind, TaskState};
+use betterletter_core::{Account, DraftState};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Status, Task as Work, TaskKind, TaskState};
-use poczta_core::{Account, DraftState};
 use rust_i18n::t;
 
 use crate::errors::{explain, in_short, words};
@@ -124,7 +124,9 @@ impl Activity {
 
     fn render_outbox(&self, cx: &mut Context<Activity>) -> Option<AnyElement> {
         let waiting = self.post.read(cx).outbox.iter().filter(|outgoing| outgoing.state != DraftState::Editing).count();
-        let show = ui::button("show-outbox", Variant::Secondary, tr!("toast.open_outbox")).h(px(28.)).on_click(|_, _, cx| windows::with_main(cx, |poczta, window, cx| poczta.show_outbox(window, cx)));
+        let show = ui::button("show-outbox", Variant::Secondary, tr!("toast.open_outbox"))
+            .h(px(28.))
+            .on_click(|_, _, cx| windows::with_main(cx, |betterletter, window, cx| betterletter.show_outbox(window, cx)));
         (waiting > 0).then(|| row("outbox", AppIcon::MailClock, tr!("place.outbox"), tr!("activity.waiting", count = waiting), cx).child(div().flex_none().child(show)).into_any_element())
     }
 }

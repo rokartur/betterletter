@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn finds_what_mail_programs_leave_behind() {
-        let folder = std::env::temp_dir().join(format!("poczta-mbox-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-mbox-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let put = |path: &str, text: &str| {
             let path = folder.join(path);

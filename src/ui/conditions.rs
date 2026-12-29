@@ -1,11 +1,11 @@
 //! Conditions put together line by line, for smart mailboxes and rules, and the dialog a smart mailbox is made in.
 
+use betterletter_core::{Category, Color, Condition, Conditions, FolderId, Place, Priority, Role as Purpose, Smart, SmartId, Test, Value, What};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Category, Color, Condition, Conditions, FolderId, Place, Priority, Role as Purpose, Smart, SmartId, Test, Value, What};
 
 use crate::contacts::Contacts;
 use crate::errors::explain;
@@ -388,7 +388,7 @@ pub fn edit_smart(id: Option<SmartId>, window: &mut Window, cx: &mut App) {
         move |cx: &mut App| {
             let Some(saved) = editor.update(cx, |editor, cx| editor.save(cx)) else { return false };
             if id.is_none() {
-                windows::with_main(cx, move |poczta, window, cx| poczta.go(Place::Smart(saved), window, cx));
+                windows::with_main(cx, move |betterletter, window, cx| betterletter.go(Place::Smart(saved), window, cx));
             }
             true
         }

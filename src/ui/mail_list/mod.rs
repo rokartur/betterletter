@@ -14,6 +14,9 @@ mod unfold;
 use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Event, Status};
+use betterletter_core::store::Mark;
+use betterletter_core::{Account, AccountId, Category, Conversation, Error, Filter, Listing, MessageId, Place, Role as Purpose, Seal, Sort, ThreadId};
 use gpui_kit::base::SelectionChange;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -24,9 +27,6 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Colorize as _, Disableable as _, Icon, IconName, IndexPath, Selectable as _, Side, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Event, Status};
-use poczta_core::store::Mark;
-use poczta_core::{Account, AccountId, Category, Conversation, Error, Filter, Listing, MessageId, Place, Role as Purpose, Seal, Sort, ThreadId};
 use rust_i18n::t;
 
 use crate::acts::Act;
@@ -374,7 +374,7 @@ impl MailList {
 
     fn look(&self, cx: &App) {
         if let Err(error) = self.post.read(cx).engine.look(&self.listing.place) {
-            eprintln!("poczta: {error}");
+            eprintln!("betterletter: {error}");
         }
     }
 
@@ -514,7 +514,7 @@ impl MailList {
                 let own = own.unwrap_or_default().into_iter().map(|part| Line::part(part, &line.conversation, &whereabouts, &now)).collect();
                 (line, own)
             });
-            Ok::<_, poczta_core::Error>((sections(lines, dated, &now), read, older, unread))
+            Ok::<_, betterletter_core::Error>((sections(lines, dated, &now), read, older, unread))
         });
         cx.spawn_in(window, async move |this, cx| {
             let read = read.await;
@@ -530,7 +530,7 @@ impl MailList {
                         this.unread = unread;
                         this.settle(sections, window, cx);
                     }
-                    Err(error) => eprintln!("poczta: {error}"),
+                    Err(error) => eprintln!("betterletter: {error}"),
                 }
                 if std::mem::take(&mut this.again) {
                     this.reload(window, cx);
@@ -658,7 +658,7 @@ impl MailList {
             // The answer comes as news about the mail; until then the end of the list must not ask again.
             self.older = false;
             if let Err(error) = self.post.read(cx).engine.load_older(&self.listing.place) {
-                eprintln!("poczta: {error}");
+                eprintln!("betterletter: {error}");
             }
             cx.notify();
         }
@@ -1147,7 +1147,7 @@ fn waiting(text: SharedString, cx: &App) -> AnyElement {
     v_flex().size_full().pt(px(96.)).items_center().gap_3().text_sm().text_color(cx.theme().muted_foreground).child(Spinner::new()).child(text).into_any_element()
 }
 
-fn covers(place: &Place, folder: &poczta_core::Folder) -> bool {
+fn covers(place: &Place, folder: &betterletter_core::Folder) -> bool {
     match place {
         Place::Role(role) => folder.role == Some(*role),
         Place::Folder(id) => folder.id == *id,

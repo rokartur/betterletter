@@ -1,5 +1,5 @@
 [package]
-name = "poczta"
+name = "betterletter"
 description = "A mail client for any address: iCloud, Outlook, Google or a custom domain."
 version = "0.1.0"
 edition = "2024"
@@ -13,10 +13,10 @@ members = ["core"]
 # Drives the window from a script and takes screenshots without a display; see gpui-kit's docs/DRIVER.md.
 driver = ["gpui-kit/driver"]
 # Sample accounts on servers inside the app, to try it or to take pictures of it without a real mailbox.
-demo = ["poczta-core/fake"]
+demo = ["betterletter-core/fake"]
 
 [dependencies]
-poczta-core = { path = "core" }
+betterletter-core = { path = "core" }
 # The newest gpui-kit and, through its feature, gpui-fast, straight from crates.io: no forks and no [patch].
 gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 gpui-webview = { version = "1.2.0", default-features = false, features = ["gpui-fast"] }
@@ -124,7 +124,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
 
 [dev-dependencies]
-poczta-core = { path = "core", features = ["fake"] }
+betterletter-core = { path = "core", features = ["fake"] }
 gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets", "test-support"] }
 
 [profile.dev]

@@ -1,12 +1,12 @@
 //! The pages about the app itself: general matters, looks, reading, writing and privacy.
 
+use betterletter_core::engine::{Check, Muted};
+use betterletter_core::store::Mark;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex};
 use gpui_kit::*;
-use poczta_core::engine::{Check, Muted};
-use poczta_core::store::Mark;
 
 use super::SettingsWindow;
 use super::certificates::{self, Certificates};
@@ -325,10 +325,10 @@ pub fn privacy(certificates: &Certificates) -> SettingPage {
     let trusted = SettingItem::render(|_, window, cx| {
         let list = Post::of(cx).read(cx).senders.iter().filter(|sender| sender.trusted).map(|sender| sender.address.clone()).collect();
         let mark = |on: bool| {
-            move |address: &poczta_core::Address, cx: &mut App| {
+            move |address: &betterletter_core::Address, cx: &mut App| {
                 let engine = Post::of(cx).read(cx).engine.clone();
                 if let Err(error) = engine.mark_sender(address, Mark::Trusted(on)) {
-                    eprintln!("poczta: {error}");
+                    eprintln!("betterletter: {error}");
                 }
             }
         };

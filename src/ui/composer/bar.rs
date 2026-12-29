@@ -2,13 +2,13 @@
 
 use std::rc::Rc;
 
+use betterletter_core::marks::Touch;
+use betterletter_core::{Color as Hue, Kind, Priority};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, Side, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::marks::Touch;
-use poczta_core::{Color as Hue, Kind, Priority};
 
 use super::text::Lines;
 use super::{Coming, Composer};

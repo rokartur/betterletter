@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use betterletter_core::{Action, Address, Color, Conditions, FolderId, Rule, RuleId, address};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Action, Address, Color, Conditions, FolderId, Rule, RuleId, address};
 
 use crate::errors::explain;
 use crate::post::Post;
@@ -372,7 +372,7 @@ pub fn summary(rule: &Rule, place: impl Fn(FolderId) -> Option<String>) -> Strin
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Action, Color, Rule};
+    use betterletter_core::{Action, Color, Rule};
 
     use super::summary;
 

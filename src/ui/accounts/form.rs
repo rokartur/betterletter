@@ -5,15 +5,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use betterletter_core::discovery::{self, Found, Source};
+use betterletter_core::engine::{Kept, Side, Status, check};
+use betterletter_core::oauth::{self, Page, Pending, Tokens};
+use betterletter_core::{Account, Error, Protocol, Provider, Security, Server, SignIn, address};
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::discovery::{self, Found, Source};
-use poczta_core::engine::{Kept, Side, Status, check};
-use poczta_core::oauth::{self, Page, Pending, Tokens};
-use poczta_core::{Account, Error, Protocol, Provider, Security, Server, SignIn, address};
 
 use super::servers::{Entered, ServerFields};
 use super::{field, help, note, steps};

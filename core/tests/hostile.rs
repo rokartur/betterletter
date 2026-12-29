@@ -1,7 +1,7 @@
 //! Mail comes from anyone, so whatever is in it must not bring the app down: samples are broken at random, always in the
-//! same way, and go through everything that reads them. `POCZTA_ROUNDS` runs more of it than the usual test.
+//! same way, and go through everything that reads them. `BETTERLETTER_ROUNDS` runs more of it than the usual test.
 
-use poczta_core::{address, find, html, marks, mime, readable};
+use betterletter_core::{address, find, html, marks, mime, readable};
 
 struct Dice(u64);
 
@@ -105,7 +105,7 @@ fn broken(sample: &str, dice: &mut Dice) -> String {
 }
 
 fn rounds(usual: usize) -> usize {
-    std::env::var("POCZTA_ROUNDS").ok().and_then(|rounds| rounds.parse().ok()).unwrap_or(usual)
+    std::env::var("BETTERLETTER_ROUNDS").ok().and_then(|rounds| rounds.parse().ok()).unwrap_or(usual)
 }
 
 const PAGES: &[&str] = &[

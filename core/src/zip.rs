@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn a_folder_comes_out_of_the_archive_as_it_went_in() {
-        let place = std::env::temp_dir().join(format!("poczta-zip-{}", std::process::id()));
+        let place = std::env::temp_dir().join(format!("betterletter-zip-{}", std::process::id()));
         let folder = place.join("Zdjęcia z gór");
         fs::create_dir_all(folder.join("puste")).unwrap();
         fs::create_dir_all(folder.join("dzień 1")).unwrap();

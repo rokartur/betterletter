@@ -17,7 +17,7 @@ pub fn agent() -> &'static Agent {
         // A generic name: a mail provider has no use for the version of this app.
         Agent::config_builder()
             .tls_config(tls)
-            .user_agent("Poczta")
+            .user_agent("BetterLetter")
             .timeout_global(Some(Duration::from_secs(20)))
             .timeout_connect(Some(Duration::from_secs(8)))
             .http_status_as_error(false)

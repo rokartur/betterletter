@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use betterletter_core::MessageId;
 use gpui_kit::App;
-use poczta_core::MessageId;
 use serde::{Deserialize, Serialize};
 
 use crate::post::Post;
@@ -31,7 +31,7 @@ fn state(path: &Path) -> Option<(u64, u64)> {
 fn read(home: &Path) -> Vec<Download> {
     settings::read_json(&home.join(FILE))
         .unwrap_or_else(|error| {
-            eprintln!("poczta: {error}");
+            eprintln!("betterletter: {error}");
             None
         })
         .unwrap_or_default()
@@ -39,7 +39,7 @@ fn read(home: &Path) -> Vec<Download> {
 
 fn write(home: &Path, downloads: &[Download]) {
     if let Err(error) = settings::write_json(&home.join(FILE), &downloads) {
-        eprintln!("poczta: {error}");
+        eprintln!("betterletter: {error}");
     }
 }
 
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn only_files_nobody_changed_go() {
-        let home = std::env::temp_dir().join(format!("poczta-downloads-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("betterletter-downloads-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let made = |name: &str, message| {
             let path = home.join(name);

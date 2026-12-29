@@ -314,7 +314,7 @@ fn quarantine(path: &Path) {
     #[cfg(target_os = "macos")]
     {
         use std::os::unix::ffi::OsStrExt as _;
-        let value = format!("0081;{:x};Poczta;", oauth::now());
+        let value = format!("0081;{:x};BetterLetter;", oauth::now());
         if let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) {
             // SAFETY: both names are NUL-terminated and the value's pointer and length belong together.
             unsafe { libc::setxattr(path.as_ptr(), c"com.apple.quarantine".as_ptr(), value.as_ptr().cast(), value.len(), 0, 0) };
@@ -391,7 +391,7 @@ impl Engine {
             let (own, on) = (self.inner.clone(), options.search_sealed);
             self.inner.spawn("sealed words".into(), move || {
                 if let Err(error) = if on { own.store.index_opened() } else { own.store.forget_sealed_words() } {
-                    eprintln!("poczta: the words of encrypted mail: {error}");
+                    eprintln!("betterletter: the words of encrypted mail: {error}");
                 }
             });
         }
@@ -664,7 +664,7 @@ impl Engine {
             let inner = self.inner.clone();
             self.inner.spawn("lesson".into(), move || {
                 if let Err(error) = inner.learn(&lessons, role == Role::Junk) {
-                    eprintln!("poczta: junk filter: {error}");
+                    eprintln!("betterletter: junk filter: {error}");
                 }
             });
         }
@@ -1031,7 +1031,7 @@ impl Engine {
         }
         self.inner.outbox.lock().unwrap().take();
         if let Err(error) = self.erase_on_quitting() {
-            eprintln!("poczta: emptying on quitting: {error}");
+            eprintln!("betterletter: emptying on quitting: {error}");
         }
         let links: Vec<Arc<Link>> = self.inner.links.lock().unwrap().drain().map(|(_, link)| link).collect();
         for link in &links {

@@ -820,6 +820,66 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "betterletter"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "base64 0.23.1",
+ "betterletter-core",
+ "block2 0.6.2",
+ "gpui-kit",
+ "gpui-webview",
+ "image",
+ "imagesize",
+ "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-contacts",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-uniform-type-identifiers",
+ "objc2-user-notifications",
+ "objc2-web-kit",
+ "percent-encoding",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "url",
+ "wry",
+]
+
+[[package]]
+name = "betterletter-core"
+version = "0.1.0"
+dependencies = [
+ "ammonia",
+ "async-channel",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "core-foundation",
+ "flate2",
+ "getrandom 0.4.4",
+ "jiff 1.1.1",
+ "libc",
+ "mail-builder",
+ "mail-parser",
+ "percent-encoding",
+ "quick-xml 0.43.0",
+ "rcgen",
+ "rusqlite",
+ "rustls",
+ "rustls-platform-verifier",
+ "security-framework",
+ "security-framework-sys",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6344,66 +6404,6 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
-]
-
-[[package]]
-name = "poczta"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "base64 0.23.1",
- "block2 0.6.2",
- "gpui-kit",
- "gpui-webview",
- "image",
- "imagesize",
- "jiff 1.1.1",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-contacts",
- "objc2-core-foundation",
- "objc2-foundation 0.3.2",
- "objc2-uniform-type-identifiers",
- "objc2-user-notifications",
- "objc2-web-kit",
- "percent-encoding",
- "poczta-core",
- "rust-i18n",
- "serde",
- "serde_json",
- "url",
- "wry",
-]
-
-[[package]]
-name = "poczta-core"
-version = "0.1.0"
-dependencies = [
- "ammonia",
- "async-channel",
- "aws-lc-rs",
- "base64 0.23.1",
- "core-foundation",
- "flate2",
- "getrandom 0.4.4",
- "jiff 1.1.1",
- "libc",
- "mail-builder",
- "mail-parser",
- "percent-encoding",
- "quick-xml 0.43.0",
- "rcgen",
- "rusqlite",
- "rustls",
- "rustls-platform-verifier",
- "security-framework",
- "security-framework-sys",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "socket2",
- "ureq",
- "url",
 ]
 
 [[package]]

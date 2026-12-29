@@ -1,13 +1,13 @@
 //! The list of rules: their order, which of them are on, and the way to each.
 
+use betterletter_core::engine::Event;
+use betterletter_core::{Rule, RuleId};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, IconName, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Event;
-use poczta_core::{Rule, RuleId};
 
 use crate::errors::explain;
 use crate::post::{Post, account_name, folder_name};
@@ -45,7 +45,7 @@ impl RuleList {
     }
 
     /// Does something with the rules, and says so when it did not work.
-    fn with_engine(&mut self, window: &mut Window, cx: &mut Context<RuleList>, run: impl FnOnce(&poczta_core::engine::Engine) -> poczta_core::Result<()>) {
+    fn with_engine(&mut self, window: &mut Window, cx: &mut Context<RuleList>, run: impl FnOnce(&betterletter_core::engine::Engine) -> betterletter_core::Result<()>) {
         if let Err(error) = run(&self.post.read(cx).engine) {
             window.push_notification(Notification::error(explain(&error)), cx);
         }

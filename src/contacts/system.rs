@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::ptr::NonNull;
 use std::sync::mpsc;
 
+use betterletter_core::Address;
 use block2::RcBlock;
 use objc2::AnyThread as _;
 use objc2::rc::Retained;
@@ -13,7 +14,6 @@ use objc2_contacts::{
     CNContactStore, CNContactStoreDidChangeNotification, CNContactThumbnailImageDataKey, CNEntityType, CNKeyDescriptor,
 };
 use objc2_foundation::{NSArray, NSError, NSNotification, NSNotificationCenter};
-use poczta_core::Address;
 
 use super::{Access, Book, Group, Person, picture};
 

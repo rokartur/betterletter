@@ -2,15 +2,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
+use betterletter_core::{Color, Place, Sort};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, Unbind, Window, actions};
-use poczta_core::{Color, Place, Sort};
 
 use crate::settings::Column;
 use crate::ui::find::ReplaceAll;
 
 actions!(
-    poczta,
+    betterletter,
     [
         // The app and its windows.
         Quit,
@@ -154,25 +154,25 @@ actions!(
 
 /// A flag of this colour, or none.
 #[derive(Action, Clone, PartialEq)]
-#[action(namespace = poczta, no_json)]
+#[action(namespace = betterletter, no_json)]
 pub struct SetFlag(pub Option<Color>);
 
 /// The list in another order; the same one again turns it round.
 #[derive(Action, Clone, PartialEq)]
-#[action(namespace = poczta, no_json)]
+#[action(namespace = betterletter, no_json)]
 pub struct SortBy(pub Sort);
 
 /// Shows a column of the compact list or takes it away.
 #[derive(Action, Clone, PartialEq)]
-#[action(namespace = poczta, no_json)]
+#[action(namespace = betterletter, no_json)]
 pub struct ToggleColumn(pub Column);
 
 /// A mailbox of the Favourites or of the menus.
 #[derive(Action, Clone, PartialEq)]
-#[action(namespace = poczta, no_json)]
+#[action(namespace = betterletter, no_json)]
 pub struct Show(pub Place);
 
-/// Beside the mail, `~/Library/Application Support/Poczta`.
+/// Beside the mail, `~/Library/Application Support/BetterLetter`.
 pub const FILE: &str = "keybindings.json";
 
 /// What a command is about, as the shortcut sheet and the palette sort them.
@@ -203,7 +203,7 @@ impl Group {
 }
 
 /// A command a key, the palette, a menu or the shortcut sheet runs. Its id is the GPUI action name, such as
-/// `poczta::NewMessage`.
+/// `betterletter::NewMessage`.
 pub struct Command {
     /// Its key in the locales.
     pub title: &'static str,
@@ -381,7 +381,7 @@ fn defaults(command: &Command) -> impl Iterator<Item = &'static str> + use<> {
 pub fn read(root: &Path) -> Overrides {
     crate::settings::read_json(&root.join(FILE))
         .unwrap_or_else(|error| {
-            eprintln!("poczta: {error}");
+            eprintln!("betterletter: {error}");
             None
         })
         .unwrap_or_default()
@@ -390,7 +390,7 @@ pub fn read(root: &Path) -> Overrides {
 /// Binds every command to its key under `overrides`. An unknown id or a key that does not parse is reported and skipped.
 pub fn bind(overrides: &Overrides, cx: &mut App) {
     for id in overrides.keys().filter(|id| find(id).is_none()) {
-        eprintln!("poczta: {FILE}: no command {id}");
+        eprintln!("betterletter: {FILE}: no command {id}");
     }
     let mut bindings = Vec::new();
     for command in COMMANDS {
@@ -398,7 +398,7 @@ pub fn bind(overrides: &Overrides, cx: &mut App) {
         for key in keys(command, overrides).into_iter().rev() {
             match binding(key, (command.action)(), command, cx) {
                 Ok(binding) => bindings.push(binding),
-                Err(error) => eprintln!("poczta: {FILE}: {error}"),
+                Err(error) => eprintln!("betterletter: {FILE}: {error}"),
             }
         }
     }
@@ -537,18 +537,18 @@ mod tests {
         let (writing, reading) = (["Root", "Mail", "Composer", "Input"], ["Root", "Mail", "List"]);
         cx.update(|cx| super::bind(&super::Overrides::new(), cx));
         for (key, there, here) in [("secondary-b", "MarkBold", "ToggleSidebar"), ("secondary-k", "MarkLink", "CommandPalette"), ("secondary-n", "NewMessage", "NewMessage")] {
-            assert_eq!(runs(key, &writing, cx), Some(format!("poczta::{there}")), "{key}");
-            assert_eq!(runs(key, &reading, cx), Some(format!("poczta::{here}")), "{key}");
+            assert_eq!(runs(key, &writing, cx), Some(format!("betterletter::{there}")), "{key}");
+            assert_eq!(runs(key, &reading, cx), Some(format!("betterletter::{here}")), "{key}");
         }
-        assert_eq!(runs("secondary-shift-d", &writing, cx).as_deref(), Some("poczta::Send"));
-        assert_eq!(runs("secondary-shift-d", &reading, cx).as_deref(), Some("poczta::SendAgain"));
+        assert_eq!(runs("secondary-shift-d", &writing, cx).as_deref(), Some("betterletter::Send"));
+        assert_eq!(runs("secondary-shift-d", &reading, cx).as_deref(), Some("betterletter::SendAgain"));
         assert_eq!(runs("e", &["Root", "Mail", "Input"], cx), None);
         // A key given to a command of the window later leaves the composer its own.
-        let home = std::env::temp_dir().join(format!("poczta-keys-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("betterletter-keys-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        cx.update(|cx| super::write_binding(&home, "poczta::ToggleFilter", Some("secondary-i"), cx)).unwrap();
-        assert_eq!(runs("secondary-i", &writing, cx).as_deref(), Some("poczta::MarkItalic"));
-        assert_eq!(runs("secondary-i", &reading, cx).as_deref(), Some("poczta::ToggleFilter"));
+        cx.update(|cx| super::write_binding(&home, "betterletter::ToggleFilter", Some("secondary-i"), cx)).unwrap();
+        assert_eq!(runs("secondary-i", &writing, cx).as_deref(), Some("betterletter::MarkItalic"));
+        assert_eq!(runs("secondary-i", &reading, cx).as_deref(), Some("betterletter::ToggleFilter"));
         assert_eq!(runs("secondary-l", &reading, cx), None);
         std::fs::remove_dir_all(&home).unwrap();
     }
@@ -557,12 +557,12 @@ mod tests {
     fn a_key_in_use_names_the_command_that_has_it(cx: &mut TestAppContext) {
         let taken = |key: &str, id: &str, overrides: &super::Overrides, cx: &mut TestAppContext| cx.update(|cx| super::taken(key, id, overrides, cx).map(|command| command.id()));
         let mut overrides = super::Overrides::new();
-        assert_eq!(taken("secondary-r", "poczta::Archive", &overrides, cx), Some("poczta::Reply"));
-        assert_eq!(taken("secondary-r", "poczta::Reply", &overrides, cx), None);
+        assert_eq!(taken("secondary-r", "betterletter::Archive", &overrides, cx), Some("betterletter::Reply"));
+        assert_eq!(taken("secondary-r", "betterletter::Reply", &overrides, cx), None);
         // In the composer the same key may do something else.
-        assert_eq!(taken("secondary-r", "poczta::MarkBold", &overrides, cx), None);
-        overrides.insert("poczta::Reply".into(), None);
-        assert_eq!(taken("secondary-r", "poczta::Archive", &overrides, cx), None);
+        assert_eq!(taken("secondary-r", "betterletter::MarkBold", &overrides, cx), None);
+        overrides.insert("betterletter::Reply".into(), None);
+        assert_eq!(taken("secondary-r", "betterletter::Archive", &overrides, cx), None);
     }
 
     #[gpui_kit::test]
@@ -571,10 +571,10 @@ mod tests {
             let command = super::find(id).unwrap();
             cx.update(|cx| super::context(key, command, cx))
         };
-        assert_eq!(place("poczta::Archive", "e"), Some(super::LETTERS));
-        assert_eq!(place("poczta::Trash", "backspace"), Some(super::LETTERS));
-        assert_eq!(place("poczta::Reply", "secondary-r"), super::MAIL);
-        assert_eq!(place("poczta::ForwardMessage", "f"), Some(super::LETTERS));
-        assert_eq!(place("poczta::NewMessage", "secondary-n"), None);
+        assert_eq!(place("betterletter::Archive", "e"), Some(super::LETTERS));
+        assert_eq!(place("betterletter::Trash", "backspace"), Some(super::LETTERS));
+        assert_eq!(place("betterletter::Reply", "secondary-r"), super::MAIL);
+        assert_eq!(place("betterletter::ForwardMessage", "f"), Some(super::LETTERS));
+        assert_eq!(place("betterletter::NewMessage", "secondary-n"), None);
     }
 }

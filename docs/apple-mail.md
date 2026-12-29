@@ -1,4 +1,4 @@
-# What Apple's Mail does, and Poczta
+# What Apple's Mail does, and BetterLetter
 
 The list follows Apple's user guide for Mail on macOS 27. `x` is done and tried in the running app, `~` is there in part
 (the note says what is missing), a blank is still to do, `–` cannot be done outside Apple.

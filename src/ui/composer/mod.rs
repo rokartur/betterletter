@@ -18,14 +18,14 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use betterletter_core::engine::{Engine, Event};
+use betterletter_core::marks::Touch;
+use betterletter_core::{Address, Conversation, Draft, DraftId, Error, File, Kind, MessageId, oauth};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{EditorState, Enter, Escape, InputEvent, InputState, Paste};
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::{Engine, Event};
-use poczta_core::marks::Touch;
-use poczta_core::{Address, Conversation, Draft, DraftId, Error, File, Kind, MessageId, oauth};
 
 use crate::post::{Post, sign_of};
 use crate::settings::{Settings, Spelling};
@@ -402,7 +402,7 @@ impl Composer {
                 this.saving = false;
                 match saved {
                     Ok(id) => this.draft.id = id,
-                    Err(error) => eprintln!("poczta: draft: {error}"),
+                    Err(error) => eprintln!("betterletter: draft: {error}"),
                 }
                 if this.changed {
                     this.touch(cx);
@@ -427,7 +427,7 @@ impl Composer {
         self.collect(cx);
         match put_down(&self.post.read(cx).engine, self.settled(false, cx), &self.number) {
             Ok(id) => self.draft.id = id,
-            Err(error) => eprintln!("poczta: draft: {error}"),
+            Err(error) => eprintln!("betterletter: draft: {error}"),
         }
     }
 

@@ -18,7 +18,7 @@ impl Drop for Fixture {
 }
 
 fn fixture(name: &str) -> Fixture {
-    let folder = std::env::temp_dir().join(format!("poczta-store-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("betterletter-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let store = Store::open(&folder).unwrap();
     let account = store.add_account(&Account { email: "me@example.com".into(), name: "Me".into(), ..Account::default() }).unwrap();

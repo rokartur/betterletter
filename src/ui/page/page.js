@@ -6,7 +6,7 @@
 
   // Where mail programs start the message they quote. In Outlook's the quote is everything after the mark.
   const QUOTES = [
-    '.gmail_quote', '.gmail_quote_container', 'blockquote[type="cite"]', '.moz-cite-prefix', '.yahoo_quoted', '.protonmail_quote', '.poczta_quote',
+    '.gmail_quote', '.gmail_quote_container', 'blockquote[type="cite"]', '.moz-cite-prefix', '.yahoo_quoted', '.protonmail_quote', '.betterletter_quote',
     '#appendonsend', '#divRplyFwdMsg', '#mail-editor-reference-message-container', '[name="messageReplySection"]', '[name="_MailOriginal"]',
   ].join(',');
   const HEADS = /^\s*(From|Od|Von|De|Da|Van|Från|Fra)\s*:/;
@@ -40,7 +40,7 @@
     const own = (node) => node.textContent.trim() !== '' && !(node instanceof Element && (node.matches(QUOTES) || node.matches('style, br')));
     if (marked && after.some(own)) return;
     const quote = document.createElement('details');
-    quote.className = 'poczta-fold';
+    quote.className = 'betterletter-fold';
     const open = document.createElement('summary');
     open.setAttribute('aria-label', document.documentElement.dataset.quoted);
     open.append('•••');
@@ -49,7 +49,7 @@
   };
 
   const run = () => {
-    const box = document.getElementById('poczta');
+    const box = document.getElementById('betterletter');
     if (!box) return;
     const page = Number(document.documentElement.dataset.page);
     fold(box);

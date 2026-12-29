@@ -3,13 +3,13 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use betterletter_core::Error;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, v_flex};
 use gpui_kit::*;
-use poczta_core::Error;
 
 use super::motion::{self, Reveal};
 use super::{CONTROL, Variant, button, input};

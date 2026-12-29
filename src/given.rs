@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
+use betterletter_core::{Error, Place, mbox};
 use gpui_kit::*;
-use poczta_core::{Error, Place, mbox};
 use url::Url;
 
 use crate::post::Post;
@@ -36,7 +36,7 @@ pub fn open(given: Vec<String>, cx: &mut App) {
     let (mut messages, mut mailboxes, mut others) = (Vec::new(), Vec::new(), Vec::new());
     for word in given {
         if is_link(&word) {
-            windows::with_main(cx, move |poczta, window, cx| poczta.open_link(&word, window, cx));
+            windows::with_main(cx, move |betterletter, window, cx| betterletter.open_link(&word, window, cx));
         } else if let Some(path) = file(&word) {
             let kind = if mbox::is_message(&path) {
                 &mut messages
@@ -55,10 +55,10 @@ pub fn open(given: Vec<String>, cx: &mut App) {
         read(messages, cx);
     }
     if !mailboxes.is_empty() {
-        windows::with_main(cx, move |poczta, window, cx| poczta.import_from(mailboxes, window, cx));
+        windows::with_main(cx, move |betterletter, window, cx| betterletter.import_from(mailboxes, window, cx));
     }
     if !others.is_empty() {
-        windows::with_main(cx, move |poczta, window, cx| poczta.send_files(others, window, cx));
+        windows::with_main(cx, move |betterletter, window, cx| betterletter.send_files(others, window, cx));
     }
 }
 
@@ -81,7 +81,7 @@ fn read(paths: Vec<PathBuf>, cx: &mut App) {
                 match message {
                     Ok(Some((folder, id))) => windows::open_main(Place::Folder(folder), Some(-id), false, cx),
                     Ok(None) => {}
-                    Err(error) => windows::with_main(cx, move |poczta, window, cx| poczta.fail(&error, window, cx)),
+                    Err(error) => windows::with_main(cx, move |betterletter, window, cx| betterletter.fail(&error, window, cx)),
                 }
             }
         });
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn links_and_files_are_told_from_options() {
-        let place = std::env::temp_dir().join(format!("poczta-given-{}", std::process::id()));
+        let place = std::env::temp_dir().join(format!("betterletter-given-{}", std::process::id()));
         std::fs::create_dir_all(&place).unwrap();
         let path = place.join("Zażółć gęślą.eml");
         std::fs::write(&path, "x").unwrap();

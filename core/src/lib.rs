@@ -1,4 +1,4 @@
-//! The mail engine of Poczta: it finds a mailbox's servers, signs in, keeps a local copy of the mail in step with them
+//! The mail engine of BetterLetter: it finds a mailbox's servers, signs in, keeps a local copy of the mail in step with them
 //! over IMAP, and sends over SMTP. It has no UI; the app reads the local copy and listens to `Event`s.
 
 pub mod about;

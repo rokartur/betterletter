@@ -2,12 +2,12 @@
 
 use std::rc::Rc;
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Category, Color, Conversation, Raise, Role as Purpose};
 use gpui_kit::component::list::ListState;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, IconName, Side};
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Category, Color, Conversation, Raise, Role as Purpose};
 
 use super::rows::Rows;
 use super::{Asking, MailList, MailListEvent};

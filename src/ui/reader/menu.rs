@@ -3,13 +3,13 @@
 
 use std::rc::Rc;
 
+use betterletter_core::store::Mark;
+use betterletter_core::{Account, Address, Flags, MessageId, Role as Purpose, compose};
 use gpui_kit::base::TextSelection;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::*;
-use poczta_core::store::Mark;
-use poczta_core::{Account, Address, Flags, MessageId, Role as Purpose, compose};
 
 use super::answers::{Answer, SaveAs};
 use super::{Entry, Reader, ReaderEvent, Text};

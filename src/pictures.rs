@@ -156,7 +156,7 @@ fn name(address: &str) -> String {
 
 fn fetch(address: &str, path: &Path) -> Picture {
     let kept = || -> Result<(), String> {
-        let bytes = poczta_core::http::picture(address, Duration::from_secs(30)).map_err(|error| error.to_string())?;
+        let bytes = betterletter_core::http::picture(address, Duration::from_secs(30)).map_err(|error| error.to_string())?;
         std::fs::create_dir_all(path.parent().expect("a folder of its own")).map_err(|error| error.to_string())?;
         std::fs::write(path, bytes).map_err(|error| error.to_string())
     };

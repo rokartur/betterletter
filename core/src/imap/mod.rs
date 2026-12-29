@@ -186,7 +186,7 @@ impl Client {
             pending: Vec::new(),
             line_start: 0,
             literal_left: 0,
-            trace: std::env::var_os("POCZTA_TRACE").is_some(),
+            trace: std::env::var_os("BETTERLETTER_TRACE").is_some(),
         }
     }
 
@@ -247,7 +247,7 @@ impl Client {
         }
         // Some servers, NetEase's among them, open no folder for a client that did not say its name.
         if self.can("ID") {
-            let _ = self.run(Command::new(format!("ID (\"name\" \"Poczta\" \"version\" \"{}\")", env!("CARGO_PKG_VERSION"))));
+            let _ = self.run(Command::new(format!("ID (\"name\" \"BetterLetter\" \"version\" \"{}\")", env!("CARGO_PKG_VERSION"))));
         }
         Ok(())
     }

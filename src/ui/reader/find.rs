@@ -6,10 +6,10 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
+use betterletter_core::{MessageId, find};
 use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::{ActiveTheme as _, Colorize as _};
 use gpui_kit::*;
-use poczta_core::{MessageId, find};
 
 use super::{Entry, Reader, Text};
 use crate::settings::Settings;

@@ -5,6 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
+use betterletter_core::marks::{self, Look, Touch};
+use betterletter_core::{Color as Hue, html, readable};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope};
 use gpui_kit::component::menu::PopupMenuItem;
@@ -12,8 +14,6 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::marks::{self, Look, Touch};
-use poczta_core::{Color as Hue, html, readable};
 use rust_i18n::t;
 
 use super::Composer;

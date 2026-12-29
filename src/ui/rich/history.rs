@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use poczta_core::marks::At;
+use betterletter_core::marks::At;
 
 /// Letters typed one after another are taken back together, unless the keys rested for so long between them.
 const PAUSE: Duration = Duration::from_millis(1500);

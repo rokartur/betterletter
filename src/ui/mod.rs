@@ -138,8 +138,8 @@ pub fn reordered<T: Copy + PartialEq>(mut order: Vec<T>, moved: T, on: Option<T>
 }
 
 /// The name of a colour. Flags have names of their own: `Settings::flag_name`.
-pub fn color_name(color: poczta_core::Color) -> SharedString {
-    use poczta_core::Color;
+pub fn color_name(color: betterletter_core::Color) -> SharedString {
+    use betterletter_core::Color;
     match color {
         Color::Red => tr!("color.red"),
         Color::Orange => tr!("color.orange"),
@@ -152,8 +152,8 @@ pub fn color_name(color: poczta_core::Color) -> SharedString {
 }
 
 /// The colours of flags, as bright as the theme's own.
-pub fn flag_color(color: poczta_core::Color, cx: &App) -> Hsla {
-    use poczta_core::Color;
+pub fn flag_color(color: betterletter_core::Color, cx: &App) -> Hsla {
+    use betterletter_core::Color;
     let theme = cx.theme();
     match color {
         Color::Red => theme.red,
@@ -247,7 +247,7 @@ impl RenderOnce for Chevron {
 }
 
 /// A file that goes along with a message, as a pill: a small picture or an icon, and the name. The caller adds the rest.
-pub fn chip(file: &poczta_core::Attached, cx: &App) -> Div {
+pub fn chip(file: &betterletter_core::Attached, cx: &App) -> Div {
     let picture = file.mime.starts_with("image/");
     let media = if picture {
         img(file.path.clone()).size(px(22.)).rounded(px(11.)).object_fit(ObjectFit::Cover).into_any_element()

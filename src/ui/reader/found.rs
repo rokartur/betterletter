@@ -1,11 +1,11 @@
 //! Dates, places, phone numbers, flights and parcels a message names, each with what can be done about it.
 
+use betterletter_core::ics::{self, When};
+use betterletter_core::{Error, MessageId, compose, html, oauth};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex};
 use gpui_kit::*;
-use poczta_core::ics::{self, When};
-use poczta_core::{Error, MessageId, compose, html, oauth};
 
 use super::answers::file_name;
 use super::{Entry, Reader, ReaderEvent, Text};

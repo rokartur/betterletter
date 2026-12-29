@@ -12,12 +12,12 @@ pub trait Secrets: Send + Sync {
     fn remove(&self, key: &str) -> Result<()>;
 }
 
-/// The login keychain, one item per account under the service `Poczta`.
+/// The login keychain, one item per account under the service `BetterLetter`.
 #[cfg(target_os = "macos")]
 pub struct Keychain;
 
 #[cfg(target_os = "macos")]
-const SERVICE: &str = "Poczta";
+const SERVICE: &str = "BetterLetter";
 
 /// `errSecItemNotFound`.
 #[cfg(target_os = "macos")]
@@ -65,7 +65,7 @@ impl Secrets for Memory {
     }
 }
 
-/// A file only its owner can read: for systems without a keychain of their own and for a home given by `POCZTA_HOME`,
+/// A file only its owner can read: for systems without a keychain of their own and for a home given by `BETTERLETTER_HOME`,
 /// where a development build would otherwise ask for the keychain after every compile.
 pub struct File {
     path: PathBuf,
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_file_of_secrets_is_its_owners_alone() {
-        let folder = std::env::temp_dir().join(format!("poczta-secrets-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("betterletter-secrets-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let file = File::new(folder.join("secrets.json"));
         assert_eq!(file.get("a"), Ok(None));

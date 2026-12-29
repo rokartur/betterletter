@@ -12,12 +12,12 @@ mod signatures;
 use std::path::Path;
 use std::rc::Rc;
 
+use betterletter_core::AccountId;
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{SelectIndex, SettingGroup, SettingItem, SettingPage, SettingSection, Settings as Panel, SettingsState};
 use gpui_kit::component::{ActiveTheme as _, IconName, StyledExt as _, TitleBar, WindowExt as _, v_flex};
 use gpui_kit::*;
-use poczta_core::AccountId;
 
 use self::rules::RuleList;
 use self::signatures::Signatures;

@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use betterletter_core::{AttachmentId, Error, File, MessageId};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::attachment::{Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentStatus, AttachmentTitle};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -10,7 +11,6 @@ use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMen
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{AttachmentId, Error, File, MessageId};
 
 use super::answers::Answer;
 use super::{Entry, Reader, ReaderEvent};

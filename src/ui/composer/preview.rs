@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 
+use betterletter_core::marks::{self, Block, Item, Look, Run};
+use betterletter_core::{Card, Draft, compose, html, readable};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::marks::{self, Block, Item, Look, Run};
-use poczta_core::{Card, Draft, compose, html, readable};
 
 use super::Composer;
 use super::text::{LEADING, Palette};

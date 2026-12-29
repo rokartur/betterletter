@@ -438,9 +438,9 @@ mod tests {
 
     #[test]
     fn a_picture_stands_among_the_words() {
-        let picture = Run { words: OBJECT.into(), picture: Some(Picture { cid: "a1@poczta".into(), name: "jezioro \"1\"".into() }), ..Run::default() };
+        let picture = Run { words: OBJECT.into(), picture: Some(Picture { cid: "a1@betterletter".into(), name: "jezioro \"1\"".into() }), ..Run::default() };
         let mut text = Text { lines: vec![Line { runs: vec![Run { words: "widok: ".into(), ..Run::default() }, picture], ..Line::default() }] };
-        assert_eq!(rich(&text.write()), "<div>widok: <img src=\"cid:a1@poczta\" style=\"max-width:100%\" alt=\"jezioro &quot;1&quot;\"></div>");
+        assert_eq!(rich(&text.write()), "<div>widok: <img src=\"cid:a1@betterletter\" style=\"max-width:100%\" alt=\"jezioro &quot;1&quot;\"></div>");
         assert_eq!(bare(&text.write()), "widok: [jezioro \"1\"]");
     }
 

@@ -34,7 +34,7 @@ pub fn ask(title: SharedString, ok: SharedString, window: &mut Window, cx: &mut 
             let (state, past, done, zone) = (state.clone(), past.clone(), done.clone(), now.time_zone().clone());
             move |window: &mut Window, cx: &mut App| {
                 let at = state.read(cx).date_time().start().and_then(|at| at.to_zoned_datetime(zone.clone()).ok()).map(|at| at.timestamp().as_second());
-                let Some(at) = at.filter(|at| *at > poczta_core::oauth::now()) else {
+                let Some(at) = at.filter(|at| *at > betterletter_core::oauth::now()) else {
                     past.set(true);
                     window.refresh();
                     return false;

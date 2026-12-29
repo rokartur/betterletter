@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
+use betterletter_core::ThreadId;
 use gpui_kit::*;
-use poczta_core::ThreadId;
 
 use super::MailList;
 

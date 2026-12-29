@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
+use betterletter_core::engine::Side;
+use betterletter_core::{Account, Error};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Side;
-use poczta_core::{Account, Error};
 
 use crate::errors::{explain, in_short};
 use crate::post::Post;

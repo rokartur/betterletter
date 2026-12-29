@@ -195,7 +195,7 @@ fn keep(inner: &Inner, account: AccountId, folder: FolderId, raw: Vec<u8>) {
     let status = mime::header(&String::from_utf8_lossy(&raw[..raw.len().min(20_000)]), "Status").unwrap_or_else(|| "R".into());
     let flags = if status.contains('R') { Flags::SEEN } else { Flags::default() };
     if let Err(error) = inner.store.add_local(account, folder, raw, flags, i64::MAX, false) {
-        eprintln!("poczta: a message was not imported: {error}");
+        eprintln!("betterletter: a message was not imported: {error}");
     }
 }
 

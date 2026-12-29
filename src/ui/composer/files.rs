@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use betterletter_core::engine::Engine;
+use betterletter_core::{Attached, AttachmentId, Draft, Error, MessageId, compose};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
@@ -9,8 +11,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Engine;
-use poczta_core::{Attached, AttachmentId, Draft, Error, MessageId, compose};
 use rust_i18n::t;
 
 use super::cards::{self, is_of_card};
@@ -438,7 +438,7 @@ fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let folder = std::env::temp_dir().join(format!("poczta-{}-{:x}", std::process::id(), file.size));
+    let folder = std::env::temp_dir().join(format!("betterletter-{}-{:x}", std::process::id(), file.size));
     std::fs::create_dir_all(&folder).ok()?;
     let to = folder.join(&file.name);
     let done = std::process::Command::new("/usr/bin/sips").arg("-Z").arg(edge.to_string()).arg(&file.path).arg("--out").arg(&to).output();
@@ -449,7 +449,7 @@ fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Attached, Draft, Quote};
+    use betterletter_core::{Attached, Draft, Quote};
 
     use super::{mark_of, settle};
 
@@ -470,8 +470,8 @@ mod tests {
 
     #[test]
     fn a_picture_in_the_text_is_found_again_whatever_it_is_called() {
-        let mark = mark_of("plan [1].png", "a@poczta");
-        assert_eq!(mark, "![plan 1.png](cid:a@poczta)");
-        assert!(poczta_core::marks::rich(&mark).contains("src=\"cid:a@poczta\""));
+        let mark = mark_of("plan [1].png", "a@betterletter");
+        assert_eq!(mark, "![plan 1.png](cid:a@betterletter)");
+        assert!(betterletter_core::marks::rich(&mark).contains("src=\"cid:a@betterletter\""));
     }
 }

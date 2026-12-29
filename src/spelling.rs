@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
 
+use betterletter_core::marks;
 use gpui_kit::base::input::{InputBaseState, InputModeKind};
 use gpui_kit::{App, Entity, Global, SharedString};
-use poczta_core::marks;
 
 use crate::settings::{Settings, Spelling};
 

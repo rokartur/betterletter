@@ -1,13 +1,13 @@
 //! What there is to know of an account: how it is doing, where its mail is, how much room that takes, what is in it.
 
+use betterletter_core::engine::Event;
+use betterletter_core::{Account, AccountId, Folder, Protocol, Role as Purpose, Security, Server};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::engine::Event;
-use poczta_core::{Account, AccountId, Folder, Protocol, Role as Purpose, Security, Server};
 use rust_i18n::t;
 
 use crate::files::size_text;

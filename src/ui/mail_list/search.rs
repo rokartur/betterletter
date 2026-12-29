@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use betterletter_core::{Listing, Place, Scope};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -11,7 +12,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use poczta_core::{Listing, Place, Scope};
 
 use super::{MailList, MailListEvent};
 use crate::errors::in_short;
@@ -72,7 +72,7 @@ const WORDS: [(&str, HintIcon, &str, &str); 11] = [
 ];
 
 /// What the last word of a query may mean; `people` are those whose names begin with it.
-fn hints(query: &str, people: &[poczta_core::Contact]) -> Vec<Hint> {
+fn hints(query: &str, people: &[betterletter_core::Contact]) -> Vec<Hint> {
     let word = query.rsplit(char::is_whitespace).next().unwrap_or_default();
     if word.chars().count() < 2 || word.contains([':', '"']) || word.starts_with('-') {
         return Vec::new();
@@ -82,7 +82,7 @@ fn hints(query: &str, people: &[poczta_core::Contact]) -> Vec<Hint> {
         .take(3)
         .map(|contact| Hint { icon: HintIcon::Person, kind: tr!("hint.from"), text: contact.address.display().to_string().into(), term: format!("from:{}", quoted(&contact.address.email)) })
         .collect();
-    let folded = poczta_core::store::fold(word);
+    let folded = betterletter_core::store::fold(word);
     for (name, icon, key, term) in WORDS {
         if name.starts_with(&folded) && !hints.iter().any(|hint| hint.term == term) {
             hints.push(Hint { icon, kind: tr!("hint.only"), text: tr!(key), term: term.to_string() });
@@ -362,7 +362,7 @@ impl MailList {
 
 #[cfg(test)]
 mod tests {
-    use poczta_core::{Address, Contact};
+    use betterletter_core::{Address, Contact};
 
     use super::hints;
 
