@@ -198,7 +198,7 @@ impl Updates {
     /// How things stand, for the settings.
     pub fn status(&self) -> SharedString {
         if bundle().is_none() && self.release().is_none() {
-            return tr!("update.not_here");
+            return if cfg!(target_os = "macos") { tr!("update.not_here") } else { tr!("update.elsewhere") };
         }
         if let Some(title) = self.title() {
             return title;

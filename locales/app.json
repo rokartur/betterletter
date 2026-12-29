@@ -1319,6 +1319,7 @@
   "update.no_notes": { "en": "This version came without notes.", "pl": "Ta wersja nie ma opisu zmian." },
   "update.newest": { "en": "You have the newest version, %{version}.", "pl": "Masz najnowszą wersję, %{version}." },
   "update.not_here": { "en": "Updates work only in the app started from BetterLetter.app.", "pl": "Aktualizacje działają tylko w aplikacji uruchomionej z BetterLetter.app." },
+  "update.elsewhere": { "en": "A newer version comes the way this one was installed.", "pl": "Nowsza wersja przychodzi tą samą drogą, którą zainstalowano tę." },
   "update.failed": { "en": "The update did not work: %{said}", "pl": "Aktualizacja się nie udała: %{said}" },
   "update.outside": { "en": "its archive reaches outside its folder", "pl": "jej archiwum wychodzi poza swój folder" },
   "update.unsigned": { "en": "its signature is not that of BetterLetter", "pl": "jej podpis nie jest podpisem BetterLetter" },

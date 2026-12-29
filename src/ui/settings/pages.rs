@@ -108,10 +108,13 @@ fn version(cx: &App) -> SettingItem {
     let (found, can_look) = (updates.release().is_some(), updates.can_look());
     let field = SettingField::render(move |_, _, _| {
         if found {
-            return ui::button("show-version", Variant::Primary, tr!("update.show")).h(px(28.)).on_click(|_, _, cx| update::show_in_main(cx));
+            return ui::button("show-version", Variant::Primary, tr!("update.show")).h(px(28.)).on_click(|_, _, cx| update::show_in_main(cx)).into_any_element();
+        }
+        if !cfg!(target_os = "macos") {
+            return Empty.into_any_element();
         }
         let look = |_: &ClickEvent, _: &mut Window, cx: &mut App| Updates::of(cx).update(cx, |updates, cx| updates.look(false, cx));
-        ui::button("look-for-version", Variant::Secondary, tr!("update.look")).h(px(28.)).disabled(!can_look).on_click(look)
+        ui::button("look-for-version", Variant::Secondary, tr!("update.look")).h(px(28.)).disabled(!can_look).on_click(look).into_any_element()
     });
     SettingItem::new(tr!("settings.version", version = CURRENT), field).id("version").description(updates.status())
 }

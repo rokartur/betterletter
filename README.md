@@ -77,9 +77,9 @@ take it. Raise the version first: `0.2.0`, or `0.2.0-beta.1` for a beta.
 
 ## How the app updates itself
 
-On macOS, once a day and on Check for Updates in the menu, the app asks GitHub for the releases of this repository and downloads the
-highest version above its own; betas only when the settings say so, which they do in a beta. It is put in place on a restart
-the user asks for, or when the app is closed. The app takes a release only when it is newer, signed by the same team, and
+On macOS, once a day and on Check for Updates in the menu, the app asks GitHub for the releases of this repository and
+downloads the highest version above its own; betas only when the settings say so, which they do in a beta. It is put in place
+on a restart the user asks for, or when the app is closed. The app takes a release only when it is newer, signed by the same team, and
 runs on this macOS, so the team in `src/update.rs` has to match the certificate. Where the app cannot replace itself, as on
 a disk image, it points to the page of the release.
 
