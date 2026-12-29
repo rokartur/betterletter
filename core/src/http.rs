@@ -70,6 +70,17 @@ pub fn picture(url: &str, patience: Duration) -> Result<Vec<u8>> {
     response.body_mut().with_config().limit(12 << 20).read_to_vec().map_err(|error| offline(url, error))
 }
 
+/// Saves what is at `url` as `path`, up to 300 MB.
+pub fn file(url: &str, path: &std::path::Path) -> Result<()> {
+    let mut response = agent().get(url).config().timeout_global(Some(Duration::from_secs(900))).build().call().map_err(|error| offline(url, error))?;
+    if response.status() != 200 {
+        return Err(Error::Refused(Reason::Status(response.status().as_u16()).into()));
+    }
+    let mut file = std::fs::File::create(path).map_err(|error| Error::file(path, error))?;
+    std::io::copy(&mut response.body_mut().with_config().limit(300 << 20).reader(), &mut file)?;
+    Ok(())
+}
+
 /// Posts a form; the status and the body come back whatever they are, since OAuth explains its refusals in the body.
 pub fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String)> {
     let mut response = agent().post(url).send_form(form.iter().copied()).map_err(|error| offline(url, error))?;

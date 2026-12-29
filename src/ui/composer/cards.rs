@@ -112,11 +112,12 @@ impl Composer {
     /// Looks at the links in the text once the writing rests.
     pub(super) fn follow_links(&mut self, cx: &mut Context<Composer>) {
         let text = self.text.read(cx);
-        let (caret, links) = (text.selected_range().end, marks::links(&text.value()));
+        let raw = text.raw();
+        let (caret, links) = (text.selected(cx).end, marks::links(&raw));
         // A link typed letter by letter is whole when something comes after it. One that was pasted is that at once.
         let grew = |link: &str| self.links.here.iter().any(|last| last != link && (link.starts_with(last.as_str()) || last.starts_with(link)));
         let rest = if links.iter().any(|(place, link)| place.end == caret && grew(link)) { LONGER } else { REST };
-        self.links.here = targets(&text.value());
+        self.links.here = targets(&raw);
         self.links.offered.take_if(|link| !self.links.here.contains(link));
         self.links.looking = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(rest).await;
@@ -221,8 +222,8 @@ impl Composer {
         let Some(this) = composer.upgrade().filter(|this| !this.read(cx).plain.get()) else { return menu };
         let this = this.read(cx);
         let text = this.text.read(cx);
-        let at = text.context_menu_offset().unwrap_or(text.cursor());
-        let Some((_, link)) = marks::links(&text.value()).into_iter().find(|(place, _)| (place.start..=place.end).contains(&at)) else { return menu };
+        let at = text.menu_place(cx);
+        let Some((_, link)) = marks::links(&text.raw()).into_iter().find(|(place, _)| (place.start..=place.end).contains(&at)) else { return menu };
         let open = link.clone();
         let menu = menu.item(PopupMenuItem::new(tr!("reader.open_link")).icon(ui::in_menu(IconName::ExternalLink)).on_click(move |_, _, cx| files::browse(&open, cx)));
         if this.links.asked.iter().any(|(asked, answer)| *asked == link && matches!(answer, Answer::Coming(_))) {
@@ -456,7 +457,7 @@ mod tests {
         let card = |url: &str, cid: &str| Card { url: url.into(), title: url.into(), picture: Some(CardPicture { cid: cid.into(), width: 1, height: 1 }), ..Card::default() };
         let file = |cid: &str| Attached { cid: Some(cid.into()), ..Attached::default() };
         let draft = Draft {
-            text: "Zobacz https://a.pl i [to](https://b.pl)".into(),
+            text: betterletter_core::marks::typed("Zobacz https://a.pl i [to](https://b.pl)"),
             cards: vec![card("https://a.pl", "card-1"), card("https://c.pl", "card-2")],
             bare: vec!["https://b.pl".into(), "https://d.pl".into()],
             files: vec![file("card-1"), file("card-2"), file("card-1.x@y"), file("1")],

@@ -77,10 +77,10 @@ impl Mail<'_> {
         let re = if self.re.is_empty() { String::new() } else { format!("In-Reply-To: <{0}@example.com>\r\nReferences: <{0}@example.com>\r\n", self.re) };
         let head =
             format!("From: {}\r\nTo: {to}\r\nSubject: {}\r\nDate: {date}\r\nMessage-ID: <{}@example.com>\r\n{re}{}MIME-Version: 1.0\r\n", person(self.from), word(self.subject), self.id, self.extra);
-        let html = if self.html.is_empty() { marks::rich(self.text) } else { self.html.to_string() };
+        let html = if self.html.is_empty() { marks::rich(&marks::typed(self.text)) } else { self.html.to_string() };
         let body = format!(
             "Content-Type: multipart/alternative; boundary=alt\r\n\r\n--alt\r\n{}--alt\r\n{}--alt--\r\n",
-            part("text/plain; charset=utf-8", "", self.text.as_bytes()),
+            part("text/plain; charset=utf-8", "", marks::bare(&marks::typed(self.text)).as_bytes()),
             part("text/html; charset=utf-8", "", html.as_bytes())
         );
         if self.files.is_empty() {

@@ -14,7 +14,7 @@ use betterletter_core::engine::{Apps, Engine, Event, Kept, Options, Side, Status
 use betterletter_core::keyring::Nobody;
 use betterletter_core::secrets::Memory;
 use betterletter_core::store::Change;
-use betterletter_core::{Account, AccountId, Conversation, Draft, Error, Flags, Folder, Listing, MessageId, Place, Role, Scope, Security, Server};
+use betterletter_core::{Account, AccountId, Conversation, Draft, Error, Flags, Folder, Listing, MessageId, Place, Role, Scope, Security, Server, marks};
 
 struct Desk {
     engine: Engine,
@@ -132,7 +132,7 @@ fn two_mailboxes_of_a_real_server() {
         from: anna.identities()[0].clone(),
         to: vec![jan.identities()[0].clone()],
         subject: subject.clone(),
-        text: "Cześć Janie,\n\nw załączniku **umowa**. Zobacz też https://example.org/umowa\n\n- pierwszy punkt\n- drugi punkt\n\nAnna".into(),
+        text: marks::typed("Cześć Janie,\n\nw załączniku **umowa**. Zobacz też https://example.org/umowa\n\n- pierwszy punkt\n- drugi punkt\n\nAnna"),
         files: vec![desk.engine.attach_bytes("Umowa żółta.pdf", &bytes).unwrap()],
         ..Draft::default()
     };

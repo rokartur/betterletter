@@ -129,13 +129,12 @@ pub fn general(mailers: &Mailers, page: &WeakEntity<SettingsWindow>, cx: &App) -
     let languages = vec![Pick::new(Language::System, tr!("settings.by_system")), Pick::new(Language::English, "English"), Pick::new(Language::Polish, "Polski")];
     let page = SettingPage::new(tr!("settings.general"))
         .icon(IconName::Settings)
-        .group(SettingGroup::new().item(mailer(mailers, page)).item(pick(
-            "language",
-            tr!("settings.language"),
-            languages,
-            |settings| settings.language,
-            |settings, language| settings.language = language,
-        )))
+        .group(
+            SettingGroup::new()
+                .item(mailer(mailers, page))
+                .item(pick("language", tr!("settings.language"), languages, |settings| settings.language, |settings, language| settings.language = language))
+                .item(switch("updates", tr!("settings.updates"), |settings| settings.updates, |settings, on| settings.updates = on).description(tr!("settings.updates_note"))),
+        )
         .group(
             SettingGroup::new()
                 .title(tr!("settings.new_mail"))

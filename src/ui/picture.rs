@@ -24,7 +24,7 @@ impl Picture {
 }
 
 /// The size a picture of `own` size is drawn at.
-fn fitted(own: Size<f32>, most: Size<Pixels>) -> Size<Pixels> {
+pub fn fitted(own: Size<f32>, most: Size<Pixels>) -> Size<Pixels> {
     let scale = (f32::from(most.width) / own.width).min(f32::from(most.height) / own.height).min(1.);
     own.map(|side| px(side * scale))
 }

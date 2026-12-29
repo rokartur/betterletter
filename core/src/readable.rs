@@ -225,7 +225,7 @@ impl Tree {
         if node.name.is_empty() {
             return false;
         }
-        self.has_class(at, &["gmail_quote", "gmail_quote_container", "moz-cite-prefix", "yahoo_quoted", "protonmail_quote", "betterletter_quote"])
+        self.has_class(at, &["gmail_quote", "gmail_quote_container", "moz-cite-prefix", "yahoo_quoted", "protonmail_quote"])
             || node.name == "blockquote" && self.get(at, "type") == Some("cite")
             || self.get(at, "id").is_some_and(|id| ["appendonsend", "divRplyFwdMsg", "mail-editor-reference-message-container"].contains(&id))
             || self.get(at, "name").is_some_and(|name| ["messageReplySection", "_MailOriginal"].contains(&name))

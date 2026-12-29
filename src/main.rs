@@ -5,6 +5,7 @@ mod accent;
 mod acts;
 mod app;
 mod contacts;
+mod crash;
 mod dates;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
@@ -29,6 +30,7 @@ mod spelling;
 #[cfg(test)]
 mod trial;
 mod ui;
+mod update;
 mod windows;
 
 use std::path::{Path, PathBuf};
@@ -96,6 +98,7 @@ fn main() {
     let home = demo::home().unwrap_or_else(home);
     #[cfg(not(feature = "demo"))]
     let home = home();
+    crash::watch(&home);
     let settings = Settings::read(&home);
     rust_i18n::set_locale(settings.language.code());
     dates::follow_system();
@@ -163,7 +166,9 @@ fn set_up(engine: Engine, news: async_channel::Receiver<Event>, home: PathBuf, s
     ui::theme::load_fonts(cx);
     keys::bind(&keys::read(&home), cx);
     pictures::Pictures::install(&home, cx);
+    crash::install(&home, cx);
     let post = Post::install(engine.clone(), news, home, cx);
+    update::Updates::install(cx);
     contacts::Contacts::install(cx);
     settle_in(&post, cx);
     app_actions(cx);
@@ -215,6 +220,8 @@ fn app_actions(cx: &mut App) {
     cx.on_action(|_: &keys::AddAccount, cx| ui::accounts::add(cx));
     cx.on_action(|_: &keys::ShowActivity, cx| ui::activity::open(cx));
     cx.on_action(|_: &keys::CheckConnection, cx| ui::doctor::open(cx));
+    cx.on_action(|_: &keys::CheckForUpdates, cx| update::Updates::of(cx).update(cx, |updates, cx| updates.look(true, cx)));
+    cx.on_action(|_: &keys::ReportProblem, cx| crash::report(cx));
     cx.on_action(|_: &keys::ToggleOffline, cx| post::set_offline(!Post::of(cx).read(cx).is_offline(), cx));
     cx.on_action(|_: &keys::NewMessage, cx| windows::with_main(cx, |betterletter, window, cx| betterletter.new_message(window, cx)));
     cx.on_action(|_: &keys::ShowMain, cx| windows::with_main(cx, |_, _, _| {}));
@@ -226,9 +233,12 @@ fn app_actions(cx: &mut App) {
     cx.on_action(|_: &keys::FullScreen, cx| in_active_window(cx, |window| window.toggle_fullscreen()));
     cx.on_action(|_: &keys::CloseWindow, cx| in_active_window(cx, |window| window.remove_window()));
     cx.on_action(|_: &keys::CloseAllWindows, cx| {
-        for window in cx.windows() {
-            let _ = window.update(cx, |_, window, _| window.remove_window());
-        }
+        // The window the command came from is in use until then.
+        cx.defer(|cx| {
+            for window in cx.windows() {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            }
+        });
     });
 }
 

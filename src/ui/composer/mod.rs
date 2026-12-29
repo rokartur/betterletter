@@ -12,17 +12,16 @@ mod seals;
 mod text;
 mod window;
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use betterletter_core::engine::{Engine, Event};
-use betterletter_core::marks::Touch;
-use betterletter_core::{Address, Conversation, Draft, DraftId, Error, File, Kind, MessageId, oauth};
+use betterletter_core::{Address, Conversation, Draft, DraftId, Error, File, Kind, MessageId, marks, oauth};
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{EditorState, Enter, Escape, InputEvent, InputState, Paste};
+use gpui_kit::component::input::{Escape, InputEvent, InputState, Paste};
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -34,13 +33,13 @@ use crate::ui::find::{Find, FindEvent};
 use crate::ui::mail_list::Dragging;
 use crate::ui::reader::DraggedFile;
 use crate::ui::recipients::{Recipients, RecipientsEvent};
-use crate::ui::{self, Proof, motion, when};
-use crate::{keys, spelling, tr};
+use crate::ui::rich::{Rich, RichEvent};
+use crate::ui::{self, motion, when};
+use crate::{keys, spelling, tr, windows};
 
 use markup::Marked;
 pub use markup::can as can_mark_up;
 pub use preview::letter;
-use text::Palette;
 pub use window::ComposerWindow;
 
 /// How long the writing rests before the draft is saved.
@@ -97,14 +96,12 @@ pub struct Composer {
     /// The rows a short answer has no use for: the sender and the subject.
     all_rows: bool,
     subject: Entity<InputState>,
-    text: Entity<EditorState>,
+    text: Entity<Rich>,
     /// The bar that finds words in it.
     finder: Entity<Find>,
     hits: find::Hits,
-    proof: Entity<Proof>,
     writing: Writing,
-    palette: Rc<RefCell<Palette>>,
-    /// The highlighter reads it: a text without marks has no looks.
+    /// Shared with the field: a text without marks has no looks.
     plain: Rc<Cell<bool>>,
     dressed: Option<text::Dressed>,
     /// The text it started with: a message with nothing more in it is not worth keeping.
@@ -173,7 +170,7 @@ pub fn go_on(id: DraftId, window: &mut Window, cx: &mut App) -> bool {
         composer.update(cx, |composer, cx| composer.focus_first(window, cx));
     } else {
         let _ = place.update(cx, |_, window, cx| {
-            window.activate_window();
+            windows::to_front(window);
             composer.update(cx, |composer, cx| composer.focus_first(window, cx));
         });
     }
@@ -190,13 +187,12 @@ impl Composer {
         let cc = cx.new(|cx| Recipients::new("compose.cc", draft.cc.clone(), window, cx));
         let bcc = cx.new(|cx| Recipients::new("compose.bcc", draft.bcc.clone(), window, cx));
         let reply_to = cx.new(|cx| Recipients::new("reader.reply_to", draft.reply_to.clone(), window, cx));
-        let (palette, plain) = (Rc::new(RefCell::new(Palette::of(cx))), Rc::new(Cell::new(draft.plain)));
+        let plain = Rc::new(Cell::new(draft.plain));
         let writing = Writing::marked(plain.clone());
         let subject = cx.new(|cx| spelling::checked(InputState::new(window, cx).default_value(draft.subject.clone()), &writing.beside(), cx));
-        let text = text::field(&draft.text, &palette, &plain, &writing, window, cx);
+        let text = cx.new(|cx| Rich::new(&draft.text, writing.clone(), tr!("compose.placeholder"), window, cx));
         let finder = cx.new(|cx| Find::new(true, window, cx));
-        let hits = find::Hits::new(&text, cx);
-        let proof = Proof::new(&text, writing.clone(), cx);
+        let hits = find::Hits::default();
         let mut subscriptions = vec![
             cx.subscribe_in(&subject, window, |this, _, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => this.touch(cx),
@@ -204,20 +200,16 @@ impl Composer {
                 InputEvent::PressEnter { .. } => this.text.update(cx, |text, cx| text.focus(window, cx)),
                 _ => {}
             }),
-            cx.subscribe_in(&text, window, |this, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => {
+            cx.subscribe_in(&text, window, |this, _, event: &RichEvent, window, cx| match event {
+                RichEvent::Change => {
                     this.touch(cx);
                     this.look_from_caret(cx);
                     this.follow_links(cx);
                 }
-                InputEvent::PressEnter { secondary: true, .. } => this.send(window, cx),
-                InputEvent::Focus | InputEvent::Blur => cx.notify(),
-                _ => {}
+                RichEvent::Send => this.send(window, cx),
+                RichEvent::Focus | RichEvent::Blur => cx.notify(),
             }),
-            cx.observe_global::<spelling::Words>(|this, cx| {
-                spelling::check_again(&this.subject, &this.writing.beside(), cx);
-                spelling::check_again(&this.text, &this.writing, cx);
-            }),
+            cx.observe_global::<spelling::Words>(|this, cx| spelling::check_again(&this.subject, &this.writing.beside(), cx)),
             // Its height follows the lines, which the field breaks as it draws them.
             cx.observe(&text, |_, _, cx| cx.notify()),
             cx.subscribe_in(&finder, window, |this, _, event: &FindEvent, window, cx| this.found(event, window, cx)),
@@ -249,6 +241,7 @@ impl Composer {
             .account(draft.account)
             .and_then(|account| account.signatures.iter().map(|signature| sign_of(&signature.text)).find(|sign| !sign.is_empty() && (draft.text.ends_with(sign.as_str()) || draft.below == *sign)))
             .unwrap_or_default();
+        let begun = text.read(cx).text().to_string();
         let mut composer = Composer {
             post,
             to,
@@ -263,12 +256,10 @@ impl Composer {
             text,
             finder,
             hits,
-            proof,
             writing,
-            palette,
             plain,
             dressed: None,
-            begun: draft.text.clone(),
+            begun,
             signature,
             whole,
             alone: false,
@@ -311,10 +302,7 @@ impl Composer {
             self.subject.update(cx, |subject, cx| subject.focus(window, cx));
         } else {
             // The signature is under the caret, not before it.
-            self.text.update(cx, |text, cx| {
-                text.set_selected_range(0..0, cx);
-                text.focus(window, cx);
-            });
+            self.text.update(cx, |text, cx| text.focus_start(window, cx));
         }
     }
 
@@ -372,7 +360,7 @@ impl Composer {
             return;
         }
         self.draft.subject = self.subject.read(cx).value().trim().to_string();
-        self.draft.text = self.text.read(cx).value().to_string();
+        self.draft.text = self.text.read(cx).text().to_string();
         self.draft.plain = self.plain.get();
     }
 
@@ -382,8 +370,8 @@ impl Composer {
         if self.is_redirect() {
             return nobody;
         }
-        let text = self.text.read(cx).value();
-        let unwritten = text.trim().is_empty() || text.trim() == self.begun.trim();
+        let text = self.text.read(cx).text();
+        let unwritten = marks::strip(&text).trim().is_empty() || text.trim() == self.begun.trim();
         unwritten && self.draft.files.is_empty() && self.coming.is_empty() && (self.draft.kind != Kind::New || self.subject.read(cx).value().trim().is_empty() && nobody)
     }
 
@@ -434,19 +422,19 @@ impl Composer {
     // Sending.
 
     fn send(&mut self, window: &mut Window, cx: &mut Context<Composer>) {
-        let wait = i64::from(cx.global::<Settings>().undo_send);
-        self.send_at(oauth::now() + wait, window, cx);
+        self.send_at(None, window, cx);
     }
 
     /// Asks for a time and sends the message then.
     fn send_later(&mut self, window: &mut Window, cx: &mut Context<Composer>) {
         let composer = cx.weak_entity();
         when::ask(tr!("compose.send_when"), tr!("compose.schedule"), window, cx, move |at, window, cx| {
-            let _ = composer.update(cx, |composer, cx| composer.send_at(at, window, cx));
+            let _ = composer.update(cx, |composer, cx| composer.send_at(Some(at), window, cx));
         });
     }
 
-    fn send_at(&mut self, at: i64, window: &mut Window, cx: &mut Context<Composer>) {
+    /// Without a time it leaves as soon as it can no longer be taken back.
+    fn send_at(&mut self, at: Option<i64>, window: &mut Window, cx: &mut Context<Composer>) {
         // It is on its way already.
         if self.done || self.waiting {
             return;
@@ -484,7 +472,7 @@ impl Composer {
             if self.draft.subject.is_empty() {
                 ask(tr!("compose.no_subject_title"), tr!("compose.no_subject"), tr!("compose.send_anyway"));
             }
-            if self.draft.files.iter().all(|file| file.cid.is_some()) && promises_a_file(&self.draft.text) {
+            if self.draft.files.iter().all(|file| file.cid.is_some()) && promises_a_file(&marks::strip(&self.draft.text)) {
                 ask(tr!("compose.no_file_title"), tr!("compose.no_file"), tr!("compose.send_anyway"));
             }
             if cx.global::<Settings>().spelling == Spelling::Sending {
@@ -499,7 +487,7 @@ impl Composer {
     }
 
     /// Sends the message as soon as it is known who has a certificate.
-    fn send_once_known(&mut self, at: i64, window: &mut Window, cx: &mut Context<Composer>) {
+    fn send_once_known(&mut self, at: Option<i64>, window: &mut Window, cx: &mut Context<Composer>) {
         self.waiting = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -516,7 +504,7 @@ impl Composer {
     }
 
     /// Puts the questions one after another; the message leaves when each was answered with yes.
-    fn ask(&mut self, mut questions: Vec<Question>, at: i64, window: &mut Window, cx: &mut Context<Composer>) {
+    fn ask(&mut self, mut questions: Vec<Question>, at: Option<i64>, window: &mut Window, cx: &mut Context<Composer>) {
         if questions.is_empty() {
             return self.leave(at, cx);
         }
@@ -571,7 +559,7 @@ impl Composer {
         });
     }
 
-    fn leave(&mut self, at: i64, cx: &mut Context<Composer>) {
+    fn leave(&mut self, at: Option<i64>, cx: &mut Context<Composer>) {
         if self.done {
             return;
         }
@@ -587,6 +575,8 @@ impl Composer {
             return self.once_saved(cx, move |this, cx| this.leave(at, cx));
         }
         let (engine, mut draft) = (self.post.read(cx).engine.clone(), self.settled(true, cx));
+        // Counted from here: questions may have been open for longer than the time to take it back.
+        let at = at.unwrap_or_else(|| oauth::now() + i64::from(cx.global::<Settings>().undo_send));
         match engine.send(&mut draft, at) {
             Ok(()) => {
                 self.done = true;
@@ -626,14 +616,14 @@ impl Composer {
 
 impl Focusable for Composer {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        if self.is_redirect() { self.to.focus_handle(cx) } else { self.text.read(cx).focus_handle(cx) }
+        if self.is_redirect() { self.to.focus_handle(cx) } else { self.text.focus_handle(cx) }
     }
 }
 
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Composer>) -> impl IntoElement {
-        *self.palette.borrow_mut() = Palette::of(cx);
         self.repaint(cx);
+        self.show_pictures(window, cx);
         let head = self.render_head(window, cx);
         let body = if self.is_redirect() { self.render_original(cx) } else { self.render_text(window, cx) };
         let takes = cx.theme().motion_tokens().duration_normal;
@@ -642,7 +632,7 @@ impl Render for Composer {
         let quote = self.render_quote(window, cx);
         let files = self.render_files(window, cx);
         let toolbar = self.render_toolbar(window, cx);
-        let focused = self.text.read(cx).focus_handle(cx).contains_focused(window, cx);
+        let focused = self.text.read(cx).is_focused(window, cx);
         let whole = self.whole;
         let theme = cx.theme();
         let drop = |style: StyleRefinement| style.visible();
@@ -704,11 +694,6 @@ impl Render for Composer {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, enter: &Enter, window, cx| {
-                if !enter.secondary && !enter.shift && this.go_on(window, cx) {
-                    cx.stop_propagation();
-                }
-            }))
             // What was written stays among the drafts.
             .on_action(cx.listener(|this, _: &Escape, _, cx| if this.alone { cx.propagate() } else { this.close(cx) }))
             .on_action(cx.listener(|this, _: &keys::Send, window, cx| this.send(window, cx)))
@@ -717,15 +702,6 @@ impl Render for Composer {
             .on_action(cx.listener(|this, _: &keys::AppendMessages, _, cx| this.enclose(crate::windows::chosen_messages(cx), cx)))
             .on_action(cx.listener(|this, _: &keys::DiscardDraft, window, cx| this.discard(window, cx)))
             .on_action(cx.listener(|this, _: &keys::PopOut, _, cx| this.pop_out(cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkBold, window, cx| this.touch_up(Touch::Bold, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkItalic, window, cx| this.touch_up(Touch::Italic, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkUnderline, window, cx| this.touch_up(Touch::Underline, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkLink, window, cx| this.mark_link(window, cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkList, window, cx| this.mark_lines(text::Lines::List, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::MarkNumbers, window, cx| this.mark_lines(text::Lines::Numbers, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::QuoteMore, window, cx| this.mark_lines(text::Lines::Deeper, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::QuoteLess, window, cx| this.mark_lines(text::Lines::Shallower, window, cx)))
-            .on_action(cx.listener(|this, _: &keys::PasteQuoted, window, cx| this.paste_quoted(window, cx)))
             .on_action(cx.listener(|this, _: &keys::TogglePlain, window, cx| this.toggle_plain(window, cx)))
             .on_action(cx.listener(|this, _: &keys::TogglePreview, window, cx| this.toggle_preview(window, cx)))
             .on_action(cx.listener(|this, _: &keys::ToggleCc, window, cx| this.toggle_cc(window, cx)))

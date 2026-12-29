@@ -191,6 +191,7 @@ impl Reader {
                             .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)))
                             .item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)))
                             .item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
+                            .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Box::new(keys::ShowOriginal)))
                             .item(item(tr!("command.source"), AppIcon::Code.into(), Box::new(keys::ShowSource)))
                     },
                 )),

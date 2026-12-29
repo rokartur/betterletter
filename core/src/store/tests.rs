@@ -504,6 +504,8 @@ fn a_smart_mailbox_lists_what_fits_all_or_any_of_its_conditions() {
         &[(Subject, Ends, "7")],
         &[(From, IsNot, "jan@example.org"), (Subject, Lacks, "obiad")],
         &[(Content, Contains, "zaplaty")],
+        &[(Message, Contains, "od:anna temat:faktura")],
+        &[(Message, Contains, "faktura OR obiad"), (Message, Lacks, "obiad")],
         &[(Header, Contains, "x-mailer: outlook")],
         &[(FileName, Contains, "faktura")],
         &[(FileKind, Is, "pdf")],

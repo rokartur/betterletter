@@ -322,6 +322,8 @@ pub struct Settings {
     pub contacts: Option<bool>,
     /// The people of a group one writes to see each other's addresses.
     pub open_groups: bool,
+    /// Looks for a new version by itself.
+    pub updates: bool,
     /// How many seconds a sent message waits, so that it can be taken back.
     pub undo_send: u32,
     /// Answers carry the text they answer.
@@ -422,6 +424,7 @@ impl Default for Settings {
             own_domains: Vec::new(),
             contacts: None,
             open_groups: true,
+            updates: true,
             undo_send: 10,
             quote: true,
             quote_selected: true,

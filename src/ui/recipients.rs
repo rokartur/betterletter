@@ -384,7 +384,7 @@ impl Render for Recipients {
             let (field, menu_of) = (field.clone(), address.clone());
             let valid = address::valid(&address.email);
             // An address from outside the user's work stands out, where the settings say what is inside.
-            let foreign = !own.is_empty() && !is_own(&address.email, own);
+            let foreign = !own.is_empty() && !is_own(&address.email, own) && !Post::of(cx).read(cx).is_me(address);
             let (name, email) = (SharedString::from(address.display().to_string()), SharedString::from(address.email.clone()));
             h_flex()
                 .id(("recipient", at))

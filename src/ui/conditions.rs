@@ -46,6 +46,7 @@ fn what_name(what: What) -> SharedString {
         What::Recipient => "what.recipient",
         What::Subject => "what.subject",
         What::Content => "what.content",
+        What::Message => "what.message",
         What::Header => "what.header",
         What::List => "what.list",
         What::Date => "what.date",
@@ -376,18 +377,24 @@ pub fn edit_smart(id: Option<SmartId>, window: &mut Window, cx: &mut App) {
         },
         None => Smart { conditions: Conditions { all: true, list: Vec::new() }, ..Smart::default() },
     };
+    ask_smart(smart, window, cx);
+}
+
+/// The same with some of it filled in: one without an id is new.
+pub fn ask_smart(smart: Smart, window: &mut Window, cx: &mut App) {
+    let new = smart.id == 0;
     let editor = cx.new(|cx| SmartEditor {
         name: cx.new(|cx| InputState::new(window, cx).default_value(smart.name.clone()).placeholder(tr!("smart.name_hint"))),
         conditions: cx.new(|cx| ConditionList::new(&smart.conditions, window, cx)),
         smart,
         failure: None,
     });
-    let title = if id.is_some() { tr!("smart.edit_title") } else { tr!("smart.new_title") };
+    let title = if new { tr!("smart.new_title") } else { tr!("smart.edit_title") };
     let save = {
         let editor = editor.clone();
-        move |cx: &mut App| {
+        move |_: &mut Window, cx: &mut App| {
             let Some(saved) = editor.update(cx, |editor, cx| editor.save(cx)) else { return false };
-            if id.is_none() {
+            if new {
                 windows::with_main(cx, move |betterletter, window, cx| betterletter.go(Place::Smart(saved), window, cx));
             }
             true

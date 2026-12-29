@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use betterletter_core::engine::{Engine, Event, Status, Task as Work, TaskState};
+use betterletter_core::marks;
 use betterletter_core::store::Sender;
 use betterletter_core::{
     Account, AccountId, Address, Category, Color, Conversation, Draft, DraftState, Error, Folder, FolderId, MessageId, Outgoing, Place, Role, Seal, Signature, Signing, Smart, SmartId,
@@ -430,7 +431,7 @@ impl Post {
             }
             Signing::Random => jiff::Timestamp::now().subsec_nanosecond() as usize / 1000 % count,
         };
-        account.signatures.get(at).filter(|signature| !signature.text.trim().is_empty()).cloned()
+        account.signatures.get(at).filter(|signature| !marks::strip(&signature.text).trim().is_empty()).cloned()
     }
 }
 

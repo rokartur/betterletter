@@ -1,32 +1,17 @@
 //! The bars of the composer: what the text looks like, what goes along, and the button that sends it.
 
-use std::rc::Rc;
-
-use betterletter_core::marks::Touch;
-use betterletter_core::{Color as Hue, Kind, Priority};
-use gpui_kit::component::button::Button;
+use betterletter_core::{Kind, Priority};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, Side, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Selectable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::text::Lines;
 use super::{Coming, Composer};
 use crate::settings::{self, PictureSize, Settings};
-use crate::ui::icons::{AppIcon, filled};
-use crate::ui::{self, CONTROL, Submenu as _, TEXT, Variant, flag_color, motion};
+use crate::ui::icons::AppIcon;
+use crate::ui::rich::round;
+use crate::ui::{self, CONTROL, Submenu as _, TEXT, Variant, motion};
 use crate::{dates, keys, tr};
-
-/// What an item of a menu does with the composer.
-type Run = Rc<dyn Fn(&mut Composer, &mut Window, &mut Context<Composer>)>;
-
-fn round(id: &'static str, icon: impl Into<Icon>, name: SharedString, action: Option<&dyn Action>) -> Button {
-    let button = ui::icon_button(id, Variant::Ghost, IconName::Plus, name.clone()).icon(icon.into()).rounded_full();
-    match action {
-        Some(action) => button.tooltip_with_action(name, action, keys::IN_COMPOSER),
-        None => button.tooltip(name),
-    }
-}
 
 impl Composer {
     /// What the top bar holds while the composer has the pane.
@@ -44,80 +29,11 @@ impl Composer {
 
     /// The looks of the text: the bar the `Aa` button shows and hides.
     fn render_looks(&self, cx: &mut Context<Composer>) -> impl IntoElement + use<> {
-        let (look, side, list) = (self.look_here(cx), self.side_here(cx), self.list_here(cx));
-        let composer = cx.weak_entity();
-        let item = move |label: SharedString, icon: Option<Icon>, on: bool, run: Run| {
-            let composer = composer.clone();
-            let item = PopupMenuItem::new(label).checked(on);
-            let item = if let Some(icon) = icon { item.icon(ui::in_menu(icon)) } else { item };
-            item.on_click(move |_, window, cx| drop(composer.update(cx, |composer, cx| run(composer, window, cx))))
-        };
-        let touch = move |touch: Touch| -> Run { Rc::new(move |composer, window, cx| composer.touch_up(touch, window, cx)) };
-        let colors = {
-            let item = item.clone();
-            let own = look.color.map(|hue| flag_color(hue, cx));
-            let icon = Icon::new(IconName::Palette).when_some(own, |icon, color| icon.text_color(color));
-            round("text-color", icon, tr!("compose.color"), None).dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, cx| {
-                menu = menu.check_side(Side::Right);
-                for hue in Hue::ALL {
-                    menu = menu.item(item(ui::color_name(hue), Some(filled(AppIcon::Circle).text_color(flag_color(hue, cx))), look.color == Some(hue), touch(Touch::Color(Some(hue)))));
-                }
-                menu.separator().item(item(tr!("compose.no_color"), None, look.color.is_none(), touch(Touch::Color(None))))
-            })
-        };
-        let sizes = {
-            let item = item.clone();
-            round("text-size", IconName::ALargeSmall, tr!("compose.size"), None).selected(look.size != 0).dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, _| {
-                for (name, size) in [("compose.small", -1), ("compose.usual", 0), ("compose.big", 1), ("compose.huge", 2)] {
-                    menu = menu.item(item(tr!(name), None, look.size == size, touch(Touch::Size(size))));
-                }
-                menu
-            })
-        };
-        let sides = [("compose.left", AppIcon::TextAlignStart, None), ("compose.center", AppIcon::TextAlignCenter, Some("center")), ("compose.right", AppIcon::TextAlignEnd, Some("right"))];
-        let now = sides.iter().find(|(.., own)| *own == side).map_or(AppIcon::TextAlignStart, |(_, icon, _)| *icon);
-        let sides = round("text-align", now, tr!("compose.align"), None).dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, _| {
-            menu = menu.check_side(Side::Right);
-            for (name, icon, own) in sides {
-                menu = menu.item(item(tr!(name), Some(icon.into()), own == side, Rc::new(move |composer, window, cx| composer.align(own, window, cx))));
-            }
-            menu
-        });
-        let mark = |id: &'static str, icon: AppIcon, name: SharedString, action: Option<&dyn Action>, touch: Touch, cx: &mut Context<Composer>| {
-            round(id, icon, name, action).selected(touch.is_on(&look)).on_click(cx.listener(move |this, _, window, cx| this.touch_up(touch, window, cx)))
-        };
-        let lines = |id: &'static str, icon: AppIcon, name: SharedString, action: &dyn Action, lines: Lines, cx: &mut Context<Composer>| {
-            round(id, icon, name, Some(action)).selected(list == Some(lines)).on_click(cx.listener(move |this, _, window, cx| this.mark_lines(lines, window, cx)))
-        };
-        let line = || div().flex_none().w_px().h_4().mx_1().bg(cx.theme().border);
-        let (first, second) = (line(), line());
-        h_flex()
-            .id("looks")
-            .flex_none()
-            .flex_wrap()
-            .gap_0p5()
-            .px_2()
-            .pb_1()
-            .child(mark("bold", AppIcon::Bold, tr!("command.bold"), Some(&keys::MarkBold), Touch::Bold, cx))
-            .child(mark("italic", AppIcon::Italic, tr!("command.italic"), Some(&keys::MarkItalic), Touch::Italic, cx))
-            .child(mark("underline", AppIcon::Underline, tr!("command.underline"), Some(&keys::MarkUnderline), Touch::Underline, cx))
-            .child(mark("strike", AppIcon::Strikethrough, tr!("compose.strike"), None, Touch::Strike, cx))
-            .child(mark("highlight", AppIcon::Highlighter, tr!("compose.highlight"), None, Touch::Highlight, cx))
-            .child(colors)
-            .child(sizes)
-            .child(first)
-            .child(sides)
-            .child(lines("list", AppIcon::List, tr!("command.list"), &keys::MarkList, Lines::List, cx))
-            .child(lines("numbers", AppIcon::ListOrdered, tr!("command.numbers"), &keys::MarkNumbers, Lines::Numbers, cx))
-            .child(lines("quote-more", AppIcon::ListIndentIncrease, tr!("command.quote_more"), &keys::QuoteMore, Lines::Deeper, cx))
-            .child(lines("quote-less", AppIcon::ListIndentDecrease, tr!("command.quote_less"), &keys::QuoteLess, Lines::Shallower, cx))
-            .child(second)
-            .child(round("link", AppIcon::Link, tr!("command.link"), Some(&keys::MarkLink)).on_click(cx.listener(|this, _, window, cx| this.mark_link(window, cx))))
-            .child(round("picture", AppIcon::Image, tr!("command.picture"), None).on_click(cx.listener(|this, _, window, cx| this.pick_files(true, window, cx))))
-            .child(div().flex_1())
-            .child(
-                round("preview", IconName::Eye, tr!("command.preview"), Some(&keys::TogglePreview)).selected(self.preview).on_click(cx.listener(|this, _, window, cx| this.toggle_preview(window, cx))),
-            )
+        let picture = round("picture", AppIcon::Image, tr!("command.picture"), None).on_click(cx.listener(|this, _, window, cx| this.pick_files(true, window, cx)));
+        let preview = round("preview", IconName::Eye, tr!("command.preview"), Some(&keys::TogglePreview)).selected(self.preview);
+        let preview = preview.on_click(cx.listener(|this, _, window, cx| this.toggle_preview(window, cx)));
+        let more = [picture.into_any_element(), div().flex_1().into_any_element(), preview.into_any_element()];
+        self.text.update(cx, |rich, cx| rich.render_bar(more, cx)).px_2().pb_1()
     }
 
     fn render_more(&self, cx: &mut Context<Composer>) -> impl IntoElement + use<> {
@@ -159,7 +75,10 @@ impl Composer {
             });
             menu = menu
                 .separator()
-                .item(item(tr!("command.paste_quoted"), Some(AppIcon::Quote.into()), |this, window, cx| this.paste_quoted(window, cx)).action(Box::new(keys::PasteQuoted)))
+                .item(
+                    item(tr!("command.paste_quoted"), Some(AppIcon::Quote.into()), |this, window, cx| this.text.update(cx, |rich, cx| rich.paste_quoted(window, cx)))
+                        .action(Box::new(keys::PasteQuoted)),
+                )
                 .item(item(tr!("command.append"), Some(AppIcon::Mails.into()), |this, _, cx| this.enclose(crate::windows::chosen_messages(cx), cx)).action(Box::new(keys::AppendMessages)));
             if !along.is_empty() {
                 let (composer, along) = (composer.clone(), along.clone());
@@ -203,7 +122,7 @@ impl Composer {
             for (name, at) in dates::later(&now) {
                 let composer = composer.clone();
                 menu = menu.item(ui::timed(name, dates::long(at, &now).into()).on_click(move |_, window, cx| {
-                    let _ = composer.update(cx, |composer, cx| composer.send_at(at, window, cx));
+                    let _ = composer.update(cx, |composer, cx| composer.send_at(Some(at), window, cx));
                 }));
             }
             let composer = composer.clone();

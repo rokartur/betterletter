@@ -15,13 +15,15 @@ pub struct Paper {
     /// A page of its own, which loads nothing but the pictures it may.
     pub html: String,
     pub text: String,
+    /// Some of its pictures are in the network.
+    pub remote: bool,
 }
 
 impl Paper {
     /// Reads the messages off the store; `pictures` lets their pictures come from the network.
     pub fn of(engine: &Engine, messages: &[MessageId], pictures: bool) -> Result<Paper, Error> {
         let store = engine.store();
-        let (mut sheets, mut texts) = (Vec::new(), Vec::new());
+        let (mut sheets, mut texts, mut remote) = (Vec::new(), Vec::new(), false);
         for id in messages {
             let (Some(message), Some(body)) = (store.message(*id)?, store.body(*id)?) else {
                 // One that stays closed says why; the others are on their way.
@@ -29,12 +31,19 @@ impl Paper {
                 return Err(closed.unwrap_or(Error::Refused(Reason::NotHere.into())));
             };
             let files = store.files(*id)?;
-            let inside = body.html.as_ref().map_or_else(|| html::from_text(&body.text), |html| html::clean(html).html);
+            let inside = match &body.html {
+                Some(html) => {
+                    let clean = html::clean(html);
+                    remote |= clean.remote;
+                    clean.html
+                }
+                None => html::from_text(&body.text),
+            };
             let text = if body.text.trim().is_empty() { body.html.as_deref().map(html::to_text).unwrap_or_default() } else { body.text };
             sheets.push(sheet(&message, &embed(inside, &files), &files));
             texts.push(plain(&message, &text, &files));
         }
-        Ok(Paper { html: page(&sheets, pictures), text: texts.join(&format!("\n\n{}\n\n", "-".repeat(72))) })
+        Ok(Paper { html: page(&sheets, pictures), text: texts.join(&format!("\n\n{}\n\n", "-".repeat(72))), remote })
     }
 }
 
@@ -79,6 +88,7 @@ fn page(sheets: &[String], pictures: bool) -> String {
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {from}; style-src 'unsafe-inline'\"><style>\
          body{{font:13px/1.5 -apple-system,\"Helvetica Neue\",Arial,sans-serif;color:#111;margin:0;overflow-wrap:anywhere}}\
+         @media screen{{body{{padding:16px 20px}}}}\
          section+section{{margin-top:32px;padding-top:24px;border-top:1px solid #bbb}}\
          .betterletter-head{{border-collapse:collapse;margin:0 0 16px;padding:0 0 12px;font-size:12px;width:100%;border-bottom:1px solid #ddd}}\
          .betterletter-head th{{text-align:left;color:#666;font-weight:500;padding:1px 16px 1px 0;vertical-align:top;white-space:nowrap;width:1%}}\

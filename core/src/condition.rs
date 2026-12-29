@@ -22,6 +22,8 @@ pub enum What {
     #[default]
     Subject,
     Content,
+    /// Anywhere in it, or whatever else a search can ask: `from:anna has:attachment`.
+    Message,
     /// Any header: `X-Name: text`.
     Header,
     List,
@@ -57,13 +59,14 @@ pub enum What {
 }
 
 impl What {
-    pub const ALL: [What; 31] = [
+    pub const ALL: [What; 32] = [
         What::From,
         What::To,
         What::Cc,
         What::Recipient,
         What::Subject,
         What::Content,
+        What::Message,
         What::Header,
         What::List,
         What::Date,
@@ -94,6 +97,7 @@ impl What {
     /// What can be asked about it, the usual question first.
     pub fn tests(self) -> &'static [Test] {
         match self.value() {
+            Value::Text if self == What::Message => &[Test::Contains, Test::Lacks],
             Value::Text => &[Test::Contains, Test::Lacks, Test::Begins, Test::Ends, Test::Is, Test::IsNot],
             Value::Days => &[Test::Within, Test::Beyond],
             Value::Megabytes => &[Test::Above, Test::Below],
@@ -106,7 +110,7 @@ impl What {
     /// What the condition compares with.
     pub fn value(self) -> Value {
         match self {
-            What::From | What::To | What::Cc | What::Recipient | What::Subject | What::Content | What::Header | What::List | What::FileName | What::FileKind => Value::Text,
+            What::From | What::To | What::Cc | What::Recipient | What::Subject | What::Content | What::Message | What::Header | What::List | What::FileName | What::FileKind => Value::Text,
             What::Date | What::Viewed => Value::Days,
             What::Account => Value::Account,
             What::Folder => Value::Folder,
@@ -117,11 +121,6 @@ impl What {
             What::Group => Value::Group,
             _ => Value::Nothing,
         }
-    }
-
-    /// Needs the text of the message, so a new one has to wait for it.
-    pub fn needs_body(self) -> bool {
-        self == What::Content
     }
 }
 

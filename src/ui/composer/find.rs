@@ -4,28 +4,22 @@
 use std::ops::Range;
 
 use betterletter_core::find;
+use betterletter_core::marks::Shown;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{EditorState, TextDecoration, TextDecorationCollection};
+use gpui_kit::component::input::TextDecoration;
 use gpui_kit::*;
 
 use super::Composer;
 use crate::ui::find::{FindEvent, marker};
 
 /// The places where the words stand.
+#[derive(Default)]
 pub(super) struct Hits {
-    marks: TextDecorationCollection,
     places: Vec<Range<usize>>,
     at: usize,
     /// Where the search goes on from: where the caret was, then the place at hand.
     from: usize,
     dark: bool,
-}
-
-impl Hits {
-    pub fn new(text: &Entity<EditorState>, cx: &mut App) -> Hits {
-        let marks = text.update(cx, |text, cx| text.create_decorations_collection(Vec::new(), cx));
-        Hits { marks, places: Vec::new(), at: 0, from: 0, dark: false }
-    }
 }
 
 impl Composer {
@@ -38,8 +32,8 @@ impl Composer {
             self.toggle_preview(window, cx);
         }
         let text = self.text.read(cx);
-        let selected = text.selected_text().to_string();
-        self.hits.from = text.selected_range().start;
+        let selected = text.selected_words(cx);
+        self.hits.from = text.selected(cx).start;
         self.finder.update(cx, |finder, cx| finder.open(Some(selected), window, cx));
     }
 
@@ -57,7 +51,7 @@ impl Composer {
             }
             FindEvent::Step(by) if count > 0 => {
                 // The place at hand comes first when it was only marked so far.
-                let there = self.text.read(cx).selected_range() == self.hits.places[at];
+                let there = self.text.read(cx).selected(cx) == self.hits.places[at];
                 if there || *by < 0 {
                     self.hits.at = (at as isize + by).rem_euclid(count as isize) as usize;
                 }
@@ -67,7 +61,7 @@ impl Composer {
             FindEvent::Replace { all: true } if count > 0 => {
                 let instead = self.finder.read(cx).instead(cx);
                 let places = std::mem::take(&mut self.hits.places);
-                self.text.update(cx, |text, cx| text.replace_ranges(places.into_iter().map(|place| (place, instead.clone())), window, cx));
+                self.text.update(cx, |text, cx| text.replace(places.into_iter().map(|place| (place, instead.to_string())).collect(), window, cx));
                 self.look(cx);
             }
             FindEvent::Replace { .. } if count > 0 => {
@@ -75,10 +69,7 @@ impl Composer {
                 let place = self.hits.places[at].clone();
                 // What was put there is not looked through again.
                 self.hits.from = place.start + instead.len();
-                self.text.update(cx, |text, cx| {
-                    text.set_selected_range(place.clone(), cx);
-                    text.replace_ranges([(place, instead)], window, cx);
-                });
+                self.text.update(cx, |text, cx| text.replace(vec![(place, instead.to_string())], window, cx));
                 self.look(cx);
                 self.show_hit(cx);
             }
@@ -88,7 +79,7 @@ impl Composer {
 
     /// The text changed under the marks.
     pub(super) fn look_from_caret(&mut self, cx: &mut Context<Composer>) {
-        self.hits.from = self.text.read(cx).selected_range().start;
+        self.hits.from = self.text.read(cx).selected(cx).start;
         self.look(cx);
     }
 
@@ -98,18 +89,25 @@ impl Composer {
         if words.is_empty() && self.hits.places.is_empty() {
             return;
         }
-        self.hits.places = find::written(&self.text.read(cx).value(), &words);
+        let shown = Shown::of(&self.text.read(cx).raw());
+        self.hits.places = find::written(&shown.text, &words).into_iter().map(|place| shown.there(place)).collect();
         self.hits.at = self.hits.places.iter().position(|place| place.start >= self.hits.from).unwrap_or(0);
         self.paint(cx);
     }
 
     fn paint(&mut self, cx: &mut Context<Composer>) {
         let (at, count) = (self.hits.at, self.hits.places.len());
-        let marks = self.hits.places.iter().enumerate().map(|(number, place)| {
-            let (mark, words) = marker(number == at, cx);
-            TextDecoration::new(place.clone(), HighlightStyle { color: Some(words), background_color: Some(mark), ..Default::default() })
-        });
-        self.hits.marks.set(marks.collect(), cx);
+        let marks: Vec<_> = self
+            .hits
+            .places
+            .iter()
+            .enumerate()
+            .map(|(number, place)| {
+                let (mark, words) = marker(number == at, cx);
+                TextDecoration::new(place.clone(), HighlightStyle { color: Some(words), background_color: Some(mark), ..Default::default() })
+            })
+            .collect();
+        self.text.update(cx, |text, cx| text.mark_hits(marks, cx));
         self.hits.dark = cx.theme().is_dark();
         self.finder.update(cx, |finder, cx| finder.set_found(at, count, cx));
     }
@@ -124,6 +122,6 @@ impl Composer {
     /// Selects the place at hand, which brings it into view and leaves the caret there for when the bar is gone.
     fn show_hit(&mut self, cx: &mut Context<Composer>) {
         let Some(place) = self.hits.places.get(self.hits.at).cloned() else { return };
-        self.text.update(cx, |text, cx| text.set_selected_range(place, cx));
+        self.text.update(cx, |text, cx| text.choose(place, cx));
     }
 }

@@ -421,7 +421,11 @@ pub fn turn(text: &str, range: Range<usize>, how: Turn) -> (String, Range<usize>
                     frame.list = (!off).then_some(List { level, number: numbers.then_some(0) });
                 }
             }
-            Turn::Level(by) => lines.iter_mut().filter_map(|line| line.frame.list.as_mut()).for_each(|list| list.level = list.level.saturating_add_signed(by)),
+            Turn::Level(by) => lines.iter_mut().filter_map(|line| line.frame.list.as_mut()).for_each(|list| {
+                list.level = list.level.saturating_add_signed(by);
+                // It counts among those of its new level.
+                list.number = list.number.map(|_| 0);
+            }),
             Turn::Quote(by) => lines.iter_mut().for_each(|line| line.frame.quote = line.frame.quote.saturating_add_signed(by)),
             Turn::Side(side) => lines.iter_mut().filter(|line| line.frame.list.is_none()).for_each(|line| line.frame.side = side),
         }
@@ -678,6 +682,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_is_quoted_goes_a_level_deeper() {
+        assert_eq!(super::quoted(&made("a\n{>}b\n\n{*}c").1), made("{>}a\n{>>}b\n{>}\n{>*}c").1);
+    }
+
+    #[test]
+    fn a_quote_put_between_words_leaves_them_what_they_were() {
+        let text = "one two";
+        let (new, caret) = super::insert(text, 4..4, &format!("\n{}\n", super::quoted("said")));
+        let read = crate::marks::Text::read(&new);
+        let lines: Vec<_> = read.lines.iter().map(|line| (line.frame.quote, line.words())).collect();
+        assert_eq!(lines, [(0, "one ".to_string()), (1, "said".into()), (0, "two".into())]);
+        assert_eq!(read.place(caret), crate::marks::At { line: 2, word: 0 });
+    }
+
+    #[test]
     fn a_look_goes_on_the_letters_and_comes_off_again() {
         let (red, blue) = (Touch::Color(Some(Color::Red)), Touch::Color(Some(Color::Blue)));
         for (before, touch, after) in [
@@ -747,6 +766,7 @@ mod tests {
             ("{#}raz\nd¦wa", numbers, "{#}raz\n{#2}d¦wa"),
             ("¦raz\n¦dwa", bullets, "{*}¦raz\n¦dwa"),
             ("{*}raz\n{*}d¦wa", Turn::Level(1), "{*}raz\n{*/1}d¦wa"),
+            ("{#}raz\n{#2}d¦wa", Turn::Level(1), "{#}raz\n{#/1}d¦wa"),
             ("{*}raz\n{*/1}d¦wa", Turn::Level(-1), "{*}raz\n{*}d¦wa"),
             // Nothing is deeper than one level under what stands before it.
             ("{*}r¦az", Turn::Level(1), "{*}r¦az"),

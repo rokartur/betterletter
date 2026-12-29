@@ -7,7 +7,7 @@ use gpui_kit::base::TextSelection;
 use gpui_kit::*;
 use rust_i18n::t;
 
-use super::{Reader, ReaderEvent};
+use super::{Reader, ReaderEvent, Text};
 use crate::settings::Settings;
 use crate::ui::composer::{self, Coming, Composer, ComposerEvent};
 use crate::{dates, files, paper, share, tr, ui};
@@ -397,6 +397,19 @@ impl Reader {
         if let Some(id) = self.aim().map(|entry| entry.message.id) {
             self.source_of(id, cx);
         }
+    }
+
+    pub fn show_original(&mut self, cx: &mut Context<Reader>) {
+        if let Some(id) = self.aim().map(|entry| entry.message.id) {
+            self.original_of(id, cx);
+        }
+    }
+
+    /// Opens the message in the looks its writer gave it.
+    pub(super) fn original_of(&mut self, id: MessageId, cx: &mut Context<Reader>) {
+        let Some(entry) = self.entry(id) else { return };
+        let (subject, pictures) = (entry.message.subject.clone(), matches!(&entry.text, Text::Here(shown) if shown.pictures));
+        ui::original::open(self.post.read(cx).engine.clone(), id, subject, pictures, cx);
     }
 
     pub(super) fn source_of(&mut self, id: MessageId, cx: &mut Context<Reader>) {

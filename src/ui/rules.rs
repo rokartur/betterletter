@@ -357,7 +357,7 @@ pub fn edit(id: Option<RuleId>, window: &mut Window, cx: &mut App) {
         failure: None,
     });
     let (own, name) = (editor.clone(), editor.read(cx).name.clone());
-    ui::form(title, tr!("dialog.save"), px(680.), editor, move |window, cx| name.update(cx, |name, cx| name.focus(window, cx)), move |cx| own.update(cx, |editor, cx| editor.save(cx)), window, cx);
+    ui::form(title, tr!("dialog.save"), px(680.), editor, move |window, cx| name.update(cx, |name, cx| name.focus(window, cx)), move |_, cx| own.update(cx, |editor, cx| editor.save(cx)), window, cx);
 }
 
 /// What a rule does, in a line of its list; `place` names a mailbox that is still there.

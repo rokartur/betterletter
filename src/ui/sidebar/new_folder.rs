@@ -135,7 +135,7 @@ pub fn open(location: Location, window: &mut Window, cx: &mut App) {
         px(400.),
         editor,
         move |window, cx| name.update(cx, |name, cx| name.focus(window, cx)),
-        move |cx| own.update(cx, |editor, cx| editor.save(cx)),
+        move |_, cx| own.update(cx, |editor, cx| editor.save(cx)),
         window,
         cx,
     );

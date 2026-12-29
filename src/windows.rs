@@ -31,6 +31,17 @@ pub fn install(cx: &mut App) {
     cx.set_global(Windows::default());
 }
 
+/// A trial run with `BETTERLETTER_UNSEEN` stays out of the way of whoever uses this computer.
+fn unseen() -> bool {
+    cfg!(feature = "driver") && std::env::var_os("BETTERLETTER_UNSEEN").is_some()
+}
+
+pub fn to_front(window: &Window) {
+    if !unseen() {
+        window.activate_window();
+    }
+}
+
 fn last_active(cx: &App) -> Option<(AnyWindowHandle, Entity<BetterLetter>)> {
     cx.global::<Windows>().mains.iter().find_map(|(handle, betterletter)| Some((*handle, betterletter.upgrade()?)))
 }
@@ -39,7 +50,7 @@ fn last_active(cx: &App) -> Option<(AnyWindowHandle, Entity<BetterLetter>)> {
 pub fn with_main(cx: &mut App, run: impl FnOnce(&mut BetterLetter, &mut Window, &mut Context<BetterLetter>) + 'static) {
     if let Some((handle, betterletter)) = last_active(cx) {
         let _ = handle.update(cx, |_, window, cx| {
-            window.activate_window();
+            to_front(window);
             betterletter.update(cx, |betterletter, cx| run(betterletter, window, cx));
         });
         return;
@@ -85,6 +96,7 @@ pub fn options(title: SharedString) -> WindowOptions {
         // Linux draws its own frame and buttons through TitleBar; macOS and Windows ignore this.
         window_decorations: Some(WindowDecorations::Client),
         app_id: Some(APP_ID.into()),
+        show: !unseen(),
         ..TitleBar::window_options()
     }
 }
@@ -114,7 +126,7 @@ pub fn open_one<V: Render + 'static>(
     let known = ones.iter().find(|(own, ..)| *own == key).map(|(_, handle, view)| (*handle, view.clone()));
     if let Some((handle, view)) = known.and_then(|(handle, view)| Some((handle, view.upgrade()?.downcast::<V>().ok()?))) {
         let _ = handle.update(cx, |_, window, cx| {
-            window.activate_window();
+            to_front(window);
             view.update(cx, |view, cx| again(view, window, cx));
         });
         return;
@@ -145,7 +157,7 @@ pub fn open_main(place: Place, only: Option<i64>, tab: bool, cx: &mut App) {
     let singles = &mut cx.global_mut::<Windows>().singles;
     singles.retain(|(.., betterletter)| betterletter.upgrade().is_some());
     if let Some(open) = singles.iter().find(|(key, ..)| Some(*key) == only).map(|(_, handle, _)| *handle) {
-        let _ = open.update(cx, |_, window, _| window.activate_window());
+        let _ = open.update(cx, |_, window, _| to_front(window));
         return;
     }
     let others = cx.global::<Windows>().mains.iter().filter(|(_, betterletter)| betterletter.upgrade().is_some()).count();

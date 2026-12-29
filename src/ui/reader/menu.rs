@@ -225,6 +225,7 @@ impl Reader {
                 menu = menu.item(item(if plain { tr!("reader.as_page") } else { tr!("reader.as_text") }, IconName::FileText.into(), Rc::new(move |reader, _, cx| reader.toggle_plain(id, cx))));
             }
             menu = menu
+                .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Rc::new(move |reader, _, cx| reader.original_of(id, cx))))
                 .item(item(if all_headers { tr!("reader.fewer_headers") } else { tr!("command.headers") }, IconName::Info.into(), Rc::new(move |reader, _, cx| reader.toggle_headers(id, cx))))
                 .item(item(tr!("command.source"), AppIcon::Code.into(), Rc::new(move |reader, _, cx| reader.source_of(id, cx))));
             let whose = reader.clone();

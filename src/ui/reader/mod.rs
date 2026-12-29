@@ -85,6 +85,8 @@ struct Shown {
     quote: Pieces,
     /// Pictures from the network wait for the user.
     withheld: bool,
+    /// They may come: the user or the settings allow it.
+    pictures: bool,
     /// It came as a page and as plain text.
     both: bool,
     /// What is shown is the plain text.
@@ -960,11 +962,11 @@ fn prepare(engine: &Engine, id: MessageId, asked: settings::Pictures, own: bool,
             // The pictures inside the text are fetched with it.
             let within = |file: &&File| file.cid.as_ref().is_some_and(|cid| page.html.contains(cid.as_str()) || page.quote.contains(cid.as_str()));
             wants.extend(files.iter().filter(|file| file.path.is_none()).filter(within).map(|file| file.id));
-            Shown { withheld: page.remote && !pictures, own: pieces(&page.html), quote: pieces(&page.quote), both: true, plain: false }
+            Shown { withheld: page.remote && !pictures, pictures, own: pieces(&page.html), quote: pieces(&page.quote), both: true, plain: false }
         }
         None => {
             let (own, quote) = html::split_quote(body.text.trim_end());
-            Shown { own: pieces(&html::from_text(own)), quote: pieces(&html::from_text(quote.trim_end())), withheld: false, both: body.html.is_some(), plain: true }
+            Shown { own: pieces(&html::from_text(own)), quote: pieces(&html::from_text(quote.trim_end())), withheld: false, pictures, both: body.html.is_some(), plain: true }
         }
     };
     // So are small ones beside it, to be looked at without a click.

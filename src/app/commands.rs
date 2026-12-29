@@ -199,6 +199,7 @@ impl BetterLetter {
             .read::<CollapseAll>(cx, |reader, _, cx| reader.collapse_all(cx))
             .read::<ShowPictures>(cx, |reader, _, cx| reader.show_pictures(cx))
             .read::<ShowHeaders>(cx, |reader, _, cx| reader.show_headers(cx))
+            .read::<ShowOriginal>(cx, |reader, _, cx| reader.show_original(cx))
             .read::<ShowSource>(cx, |reader, _, cx| reader.show_source(cx))
             .read::<QuickLook>(cx, |reader, window, cx| reader.quick_look(window, cx))
             .read::<SaveFiles>(cx, |reader, window, cx| reader.save_files(window, cx))

@@ -136,4 +136,5 @@ lto = "fat"
 codegen-units = 1
 # A page made to break its reader breaks one message; see `Reader::read`.
 panic = "unwind"
-strip = true
+# The names of functions stay for error reports.
+strip = "debuginfo"

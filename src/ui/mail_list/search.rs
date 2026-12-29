@@ -3,8 +3,9 @@
 
 use std::time::Duration;
 
-use betterletter_core::{Listing, Place, Scope};
-use gpui_kit::component::button::Button;
+use betterletter_core::store::fold;
+use betterletter_core::{Condition, Conditions, Listing, Place, Role as Purpose, Scope, Smart, Test, What};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
@@ -15,6 +16,7 @@ use gpui_kit::*;
 
 use super::{MailList, MailListEvent};
 use crate::errors::in_short;
+use crate::post::{Post, account_name, folder_name, role_name};
 use crate::settings::Settings;
 use crate::tr;
 use crate::ui;
@@ -30,8 +32,15 @@ pub struct Hint {
     /// What kind of thing it is, such as From.
     kind: SharedString,
     text: SharedString,
-    /// What takes the place of the typed word.
-    term: String,
+    means: Means,
+}
+
+/// What takes the place of the typed word.
+#[derive(Clone, Debug, PartialEq)]
+enum Means {
+    Term(String),
+    /// The rest is looked for in this mailbox alone; without a rest it is shown.
+    Mailbox(Place),
 }
 
 /// The hints under the search field and the one the arrow keys are on.
@@ -49,6 +58,7 @@ enum HintIcon {
     Flag,
     Unread,
     Date,
+    Mailbox,
 }
 
 /// Quoted when a search would take it for several words.
@@ -71,8 +81,31 @@ const WORDS: [(&str, HintIcon, &str, &str); 11] = [
     ("vip", HintIcon::Person, "hint.vip", "is:vip"),
 ];
 
-/// What the last word of a query may mean; `people` are those whose names begin with it.
-fn hints(query: &str, people: &[betterletter_core::Contact]) -> Vec<Hint> {
+/// Mailboxes whose names begin with the word, those of every account first.
+fn mailboxes(word: &str, post: &Post) -> Vec<Hint> {
+    let word = fold(word);
+    let mut hints: Vec<Hint> = Vec::new();
+    for folder in post.folders.iter().filter(|folder| folder.selectable && folder.role != Some(Purpose::View)) {
+        let place = folder.role.map_or(Place::Folder(folder.id), Place::Role);
+        let name = match folder.role {
+            Some(role) => role_name(role),
+            None => folder_name(folder),
+        };
+        let means = Means::Mailbox(place);
+        if !fold(&name).starts_with(&word) || hints.iter().any(|hint| hint.means == means) {
+            continue;
+        }
+        // Folders of the user's own may have the same name in two accounts.
+        let account = post.account(folder.account).filter(|_| folder.role.is_none() && post.accounts.len() > 1);
+        let text = account.map_or(name.clone(), |account| format!("{name} ({})", account_name(account)));
+        hints.push(Hint { icon: HintIcon::Mailbox, kind: tr!("hint.mailbox"), text: text.into(), means });
+    }
+    hints.truncate(3);
+    hints
+}
+
+/// What the last word of a query may mean; `people` and `mailboxes` are those whose names begin with it.
+fn hints(query: &str, people: &[betterletter_core::Contact], mailboxes: Vec<Hint>) -> Vec<Hint> {
     let word = query.rsplit(char::is_whitespace).next().unwrap_or_default();
     if word.chars().count() < 2 || word.contains([':', '"']) || word.starts_with('-') {
         return Vec::new();
@@ -80,15 +113,22 @@ fn hints(query: &str, people: &[betterletter_core::Contact]) -> Vec<Hint> {
     let mut hints: Vec<Hint> = people
         .iter()
         .take(3)
-        .map(|contact| Hint { icon: HintIcon::Person, kind: tr!("hint.from"), text: contact.address.display().to_string().into(), term: format!("from:{}", quoted(&contact.address.email)) })
+        .map(|contact| Hint {
+            icon: HintIcon::Person,
+            kind: tr!("hint.from"),
+            text: contact.address.display().to_string().into(),
+            means: Means::Term(format!("from:{}", quoted(&contact.address.email))),
+        })
         .collect();
-    let folded = betterletter_core::store::fold(word);
+    let folded = fold(word);
     for (name, icon, key, term) in WORDS {
-        if name.starts_with(&folded) && !hints.iter().any(|hint| hint.term == term) {
-            hints.push(Hint { icon, kind: tr!("hint.only"), text: tr!(key), term: term.to_string() });
+        let means = Means::Term(term.to_string());
+        if name.starts_with(&folded) && !hints.iter().any(|hint| hint.means == means) {
+            hints.push(Hint { icon, kind: tr!("hint.only"), text: tr!(key), means });
         }
     }
-    hints.push(Hint { icon: HintIcon::Subject, kind: tr!("hint.subject"), text: word.to_string().into(), term: format!("subject:{}", quoted(word)) });
+    hints.extend(mailboxes);
+    hints.push(Hint { icon: HintIcon::Subject, kind: tr!("hint.subject"), text: word.to_string().into(), means: Means::Term(format!("subject:{}", quoted(word))) });
     hints
 }
 
@@ -133,8 +173,9 @@ impl MailList {
         }
         let scope = self.scope(cx);
         let word = query.rsplit(char::is_whitespace).next().unwrap_or_default();
-        let people = if word.chars().count() < 2 { Vec::new() } else { self.post.read(cx).engine.store().contacts(word, 3).unwrap_or_default() };
-        self.hints = Hints { list: hints(&query, &people), at: None };
+        let post = self.post.read(cx);
+        let (people, mailboxes) = if word.chars().count() < 2 { Default::default() } else { (post.engine.store().contacts(word, 3).unwrap_or_default(), mailboxes(word, post)) };
+        self.hints = Hints { list: hints(&query, &people, mailboxes), at: None };
         self.search(query, scope, window, cx);
     }
 
@@ -182,13 +223,24 @@ impl MailList {
     fn take_hint(&mut self, hint: &Hint, window: &mut Window, cx: &mut Context<MailList>) {
         let typed = self.field.read(cx).value().trim().to_string();
         let kept = typed.rfind(char::is_whitespace).map_or("", |at| &typed[..=at]);
-        let query = format!("{kept}{} ", hint.term);
+        let mut scope = self.scope(cx);
+        let query = match &hint.means {
+            Means::Term(term) => format!("{kept}{term} "),
+            Means::Mailbox(place) if kept.trim().is_empty() => {
+                self.show(place.clone(), window, cx);
+                self.focus(window, cx);
+                return;
+            }
+            Means::Mailbox(place) => {
+                (scope.account, scope.inside) = (None, Some(Box::new(place.clone())));
+                kept.to_string()
+            }
+        };
         self.hints = Hints::default();
         self.field.update(cx, |field, cx| {
             field.set_value(query.clone(), window, cx);
             field.focus(window, cx);
         });
-        let scope = self.scope(cx);
         self.search(query.trim().to_string(), scope, window, cx);
     }
 
@@ -242,7 +294,8 @@ impl MailList {
         });
         let (list, chosen, query) = (cx.weak_entity(), scope.clone(), query.clone());
         let mut choices: Vec<(SharedString, Scope)> = vec![(tr!("list.all_mailboxes"), Scope { account: None, inside: None, ..chosen.clone() })];
-        if let Some(before) = &self.before {
+        let chosen_place = chosen.inside.as_deref().filter(|place| self.before.as_ref() != Some(*place));
+        for before in self.before.iter().chain(chosen_place) {
             choices.push((post.name(before, cx).into(), Scope { account: None, inside: Some(Box::new(before.clone())), ..chosen.clone() }));
         }
         if post.accounts.len() > 1 {
@@ -274,10 +327,32 @@ impl MailList {
             }
             menu
         });
-        Some(line.child(div().flex_none().child(tr!("list.search_in"))).child(div().flex_none().child(menu)).child(div().flex_1()).children(offline.or(searching).or(failed)))
+        let keep =
+            Button::new("keep-search").xsmall().ghost().label(tr!("list.keep_search")).tooltip(tr!("list.keep_search_note")).on_click(cx.listener(|this, _, window, cx| this.keep_search(window, cx)));
+        Some(
+            line.child(div().flex_none().child(tr!("list.search_in")))
+                .child(div().flex_none().child(menu))
+                .child(div().flex_1())
+                .children(offline.or(searching).or(failed))
+                .child(div().flex_none().child(keep)),
+        )
     }
 
-    /// What the typed word may mean, in a panel under the field.
+    /// Makes a smart mailbox of the search, for the user to name.
+    fn keep_search(&mut self, window: &mut Window, cx: &mut Context<MailList>) {
+        let Place::Search { query, scope } = &self.listing.place else { return };
+        let mut list = vec![Condition::new(What::Message, Test::Contains, query.clone())];
+        list.extend(scope.account.map(|id| Condition::new(What::Account, Test::Is, id.to_string())));
+        // A mailbox of several accounts is no condition: the dialog shows what is left to choose.
+        let inside = scope.inside.as_deref().map(|place| self.post.read(cx).folders_in(place)).unwrap_or_default();
+        if let [folder] = inside[..] {
+            list.push(Condition::new(What::Folder, Test::Is, folder.id.to_string()));
+        }
+        // A search looks into the sent mail, and so does what is made of it.
+        let smart = Smart { name: query.clone(), conditions: Conditions { all: true, list }, trash: scope.trash || scope.junk || !inside.is_empty(), sent: true, ..Smart::default() };
+        ui::conditions::ask_smart(smart, window, cx);
+    }
+
     /// The search field with what the typed words may mean under it.
     pub(super) fn render_field(&self, height: Pixels, window: &Window, cx: &mut Context<MailList>) -> Div {
         let hints = self.render_hints(height, window, cx);
@@ -306,6 +381,7 @@ impl MailList {
             .children(hints)
     }
 
+    /// What the typed word may mean, in a panel under the field.
     fn render_hints(&self, below: Pixels, window: &Window, cx: &mut Context<MailList>) -> Option<AnyElement> {
         if self.hints.list.is_empty() || !self.field.focus_handle(cx).is_focused(window) {
             return None;
@@ -319,6 +395,10 @@ impl MailList {
                 HintIcon::Flag => AppIcon::Flag.into(),
                 HintIcon::Unread => AppIcon::Mail.into(),
                 HintIcon::Date => IconName::Calendar.into(),
+                HintIcon::Mailbox => match &hint.means {
+                    Means::Mailbox(Place::Role(role)) => ui::sidebar::icon_of(Some(*role)),
+                    _ => ui::sidebar::icon_of(None),
+                },
             };
             let taken = hint.clone();
             h_flex()
@@ -364,13 +444,14 @@ impl MailList {
 mod tests {
     use betterletter_core::{Address, Contact};
 
-    use super::hints;
+    use super::{Means, hints};
 
     #[test]
     fn a_word_may_mean_a_person_a_state_or_a_subject() {
         let _language = crate::tests::language("en");
         let jan = Contact { address: Address::new("Jan Kowalski", "jan@example.com"), weight: 40, known: false };
-        let terms = |query: &str, people: &[Contact]| hints(query, people).into_iter().map(|hint| hint.term).collect::<Vec<_>>();
+        let terms =
+            |query: &str, people: &[Contact]| hints(query, people, Vec::new()).into_iter().map(|hint| if let Means::Term(term) = hint.means { term } else { String::new() }).collect::<Vec<_>>();
         assert_eq!(terms("faktura ja", &[jan]), ["from:jan@example.com", "subject:ja"]);
         assert_eq!(terms("unr", &[]), ["is:unread", "subject:unr"]);
         assert_eq!(terms("załą", &[]), ["has:attachment", "subject:załą"]);

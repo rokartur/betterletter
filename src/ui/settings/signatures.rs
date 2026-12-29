@@ -1,4 +1,4 @@
-//! The signatures of each account: their names, the text of the chosen one and how it will look.
+//! The signatures of each account: their names, and the text of the chosen one with its looks.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use betterletter_core::{Account, AccountId, Signature, Signing, marks};
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
-use gpui_kit::component::text::TextView;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -15,9 +14,10 @@ use gpui_kit::*;
 use super::accounts::change;
 use crate::post::{Post, account_name};
 use crate::spelling::Writing;
+use crate::tr;
 use crate::ui::choice::{Pick, choice};
+use crate::ui::rich::{Rich, RichEvent, RichField};
 use crate::ui::{self, BODY, TEXT, Variant};
-use crate::{spelling, tr};
 
 /// How long after the last letter a text is kept: each time the account is written and every window drawn anew.
 const PAUSE: Duration = Duration::from_millis(600);
@@ -27,7 +27,7 @@ pub struct Signatures {
     account: Option<AccountId>,
     at: usize,
     name: Entity<InputState>,
-    text: Entity<TextareaState>,
+    text: Entity<Rich>,
     /// Something was typed that is not kept yet.
     changed: bool,
     keeping: Task<()>,
@@ -38,10 +38,19 @@ impl Signatures {
     pub fn new(window: &mut Window, cx: &mut Context<Signatures>) -> Signatures {
         let post = Post::of(cx);
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("settings.signature_name")));
-        let text = cx.new(|cx| spelling::checked(TextareaState::new(window, cx).rows(6).placeholder(tr!("settings.signature_text")), &Writing::marked(Rc::new(Cell::new(false))), cx));
+        let text = cx.new(|cx| Rich::new("", Writing::marked(Rc::new(Cell::new(false))), tr!("settings.signature_text"), window, cx));
         let events = vec![
-            cx.subscribe(&name, |this: &mut Signatures, _, event: &InputEvent, cx| this.typed(event, cx)),
-            cx.subscribe(&text, |this: &mut Signatures, _, event: &InputEvent, cx| this.typed(event, cx)),
+            cx.subscribe(&name, |this: &mut Signatures, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.typed(cx);
+                }
+            }),
+            cx.subscribe(&text, |this: &mut Signatures, _, event: &RichEvent, cx| {
+                if matches!(event, RichEvent::Change) {
+                    this.typed(cx);
+                }
+            }),
+            cx.observe(&text, |_, _, cx| cx.notify()),
             cx.observe(&post, |_, _, cx| cx.notify()),
         ];
         cx.on_release(|this: &mut Signatures, cx| this.keep(cx)).detach();
@@ -55,10 +64,7 @@ impl Signatures {
         self.post.read(cx).account(self.account?)
     }
 
-    fn typed(&mut self, event: &InputEvent, cx: &mut Context<Signatures>) {
-        if !matches!(event, InputEvent::Change) {
-            return;
-        }
+    fn typed(&mut self, cx: &mut Context<Signatures>) {
         self.changed = true;
         self.keeping = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
@@ -69,7 +75,7 @@ impl Signatures {
 
     fn keep(&mut self, cx: &mut App) {
         let Some(id) = self.account.filter(|_| std::mem::take(&mut self.changed)) else { return };
-        let (at, name, text) = (self.at, self.name.read(cx).value().trim().to_string(), self.text.read(cx).value().to_string());
+        let (at, name, text) = (self.at, self.name.read(cx).value().trim().to_string(), self.text.read(cx).text().to_string());
         change(id, cx, |account| {
             if let Some(own) = account.signatures.get_mut(at) {
                 *own = Signature { name: if name.is_empty() { own.name.clone() } else { name }, text };
@@ -82,7 +88,7 @@ impl Signatures {
         (self.account, self.at) = (account, at);
         let own = self.own(cx).and_then(|account| account.signatures.get(at)).cloned().unwrap_or_default();
         self.name.update(cx, |field, cx| field.set_value(own.name, window, cx));
-        self.text.update(cx, |field, cx| field.set_value(own.text, window, cx));
+        self.text.update(cx, |field, cx| field.set(&own.text, window, cx));
         self.changed = false;
         cx.notify();
     }
@@ -92,7 +98,7 @@ impl Signatures {
         let Some(account) = self.own(cx).cloned() else { return };
         let count = account.signatures.len();
         // The first one starts with the name, as most signatures do.
-        let text = if count == 0 { account.name.clone() } else { String::new() };
+        let text = if count == 0 { marks::strip(&account.name) } else { String::new() };
         let name = tr!("settings.signature_new", count = count + 1).to_string();
         change(account.id, cx, |account| account.signatures.push(Signature { name, text }));
         self.show(Some(account.id), count, window, cx);
@@ -156,28 +162,20 @@ impl Signatures {
             .child(buttons)
     }
 
-    fn render_text(&self, cx: &App) -> Div {
+    fn render_text(&self, window: &Window, cx: &mut Context<Signatures>) -> Div {
+        let bar = self.text.update(cx, |rich, cx| rich.render_bar([], cx));
+        let focused = self.text.read(cx).is_focused(window, cx);
         let theme = cx.theme();
-        let text = self.text.read(cx).value();
-        let look = (!text.trim().is_empty()).then(|| {
-            v_flex()
-                .gap_1p5()
-                .child(div().text_xs().font_medium().text_color(theme.muted_foreground).child(tr!("settings.signature_look")))
-                .child(div().p_3().rounded(theme.radius).border_1().border_color(theme.border).text_size(BODY).child(TextView::html("signature-look", marks::rich(&text)).selectable(true)))
-        });
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .gap_3()
-            .child(ui::input(&self.name).h(px(30.)).aria_label(tr!("settings.signature_name")))
-            .child(ui::textarea(&self.text).look(|text| text.aria_label(tr!("settings.signature_text"))))
-            .child(div().text_xs().text_color(theme.muted_foreground).child(tr!("settings.signature_marks")))
-            .children(look)
+        let line = window.pixel_snap(BODY * 1.5);
+        let field = RichField::new(&self.text, tr!("settings.signature_text"), ui::text_font(false, cx), BODY, line);
+        // The keys for the looks are those of a letter.
+        let text = div().key_context("Composer").h(px(200.)).p_2().rounded(theme.radius).border_1().border_color(if focused { theme.ring } else { theme.border }).child(field);
+        v_flex().flex_1().min_w_0().gap_3().child(ui::input(&self.name).h(px(30.)).aria_label(tr!("settings.signature_name"))).child(bar).child(text)
     }
 }
 
 impl Render for Signatures {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Signatures>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Signatures>) -> impl IntoElement {
         let Some(account) = self.own(cx).cloned() else {
             return div().text_size(TEXT).text_color(cx.theme().muted_foreground).child(tr!("settings.no_accounts")).into_any_element();
         };
@@ -203,7 +201,7 @@ impl Render for Signatures {
             .gap_4()
             .text_size(TEXT)
             .when(several, |this| this.child(h_flex().gap_3().child(div().flex_1().child(tr!("settings.account"))).child(whose)))
-            .child(h_flex().items_start().gap_4().child(self.render_list(&account, cx)).when(!account.signatures.is_empty(), |this| this.child(self.render_text(cx))))
+            .child(h_flex().items_stretch().gap_4().child(self.render_list(&account, cx)).when(!account.signatures.is_empty(), |this| this.child(self.render_text(window, cx))))
             .child(h_flex().gap_3().child(div().flex_1().child(tr!("settings.signing"))).child(signing))
             .into_any_element()
     }

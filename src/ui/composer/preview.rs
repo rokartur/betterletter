@@ -1,4 +1,4 @@
-//! The message as it will arrive. It is drawn from the typed text itself: the kit's view of HTML knows neither the
+//! The message as it will arrive. It is drawn from the text as it is written: the kit's view of HTML knows neither the
 //! colours of words nor their sizes.
 
 use std::cell::Cell;
@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 
-use betterletter_core::marks::{self, Block, Item, Look, Run};
+use betterletter_core::marks::{self, Block, Dress, Item, Look, Run, Side};
 use betterletter_core::{Card, Draft, compose, html, readable};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
@@ -14,15 +14,16 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Composer;
-use super::text::{LEADING, Palette};
+use super::text::LEADING;
 use crate::pictures;
 use crate::settings::Settings;
+use crate::ui::rich::Palette;
 use crate::ui::{self, BODY, picture::Picture};
 
 /// The most of a picture in the text that is shown here.
 const PICTURE: Size<Pixels> = size(px(560.), px(420.));
 
-/// The sizes `{small|…}`, `{big|…}` and `{huge|…}` stand for, beside the usual one: 11, 18 and 24 for 14 pixels.
+/// How large letters of a size are beside the usual ones: 11, 18 and 24 for 14 pixels.
 fn scale(size: i8) -> f32 {
     match size {
         2.. => 24. / 14.,
@@ -47,7 +48,11 @@ struct Page {
 
 impl Page {
     fn blocks(&self, text: &str, ink: Hsla) -> Div {
-        v_flex().w_full().children(marks::blocks(text).iter().map(|block| self.block(block, ink)))
+        self.stack(&marks::blocks(text), ink)
+    }
+
+    fn stack(&self, blocks: &[Block], ink: Hsla) -> Div {
+        v_flex().w_full().children(blocks.iter().map(|block| self.block(block, ink)))
     }
 
     /// The own words with the previews of their links, each under the line of its link.
@@ -101,11 +106,10 @@ impl Page {
 
     fn block(&self, block: &Block, ink: Hsla) -> AnyElement {
         match block {
-            Block::Line { words, .. } if words.trim().is_empty() => div().h(self.size * LEADING).into_any_element(),
-            // A space is about a quarter of the letters' height.
-            Block::Line { side, indent, words } => self.line(words, *side, ink).pl(self.size * 0.28 * *indent as f32).into_any_element(),
+            Block::Line { runs, .. } if runs.iter().all(|run| run.words.trim().is_empty()) => div().h(self.size * LEADING).into_any_element(),
+            Block::Line { side, runs } => self.line(runs, *side, ink).into_any_element(),
             Block::List(items) => v_flex().w_full().children(items.iter().map(|item| self.item(item, ink))).into_any_element(),
-            Block::Quote(inner) => div().w_full().my_0p5().pl_3().border_l_2().border_color(self.palette.quote.opacity(0.35)).child(self.blocks(inner, self.palette.quote)).into_any_element(),
+            Block::Quote(inner) => div().w_full().my_0p5().pl_3().border_l_2().border_color(self.palette.quote.opacity(0.35)).child(self.stack(inner, self.palette.quote)).into_any_element(),
             Block::Code(code) => div()
                 .w_full()
                 .my_2()
@@ -124,33 +128,32 @@ impl Page {
     fn item(&self, item: &Item, ink: Hsla) -> Div {
         let mark = item.number.map_or_else(|| "•".to_string(), |number| format!("{number}."));
         let mark = div().flex_none().w(self.size * 2.).pr(self.size * 0.5).text_right().text_color(ink).text_size(self.size).line_height(relative(LEADING)).child(mark);
-        h_flex().w_full().items_start().pl(self.size * 2. * item.level as f32).child(mark).child(div().flex_1().min_w_0().child(self.line(&item.words, None, ink)))
+        h_flex().w_full().items_start().pl(self.size * 2. * item.level as f32).child(mark).child(div().flex_1().min_w_0().child(self.line(&item.runs, None, ink)))
     }
 
-    fn line(&self, words: &str, side: Option<&str>, ink: Hsla) -> Div {
-        let runs = marks::runs(words);
-        let first = runs.first().map_or(0, |run| run.look.size);
-        if runs.iter().all(|run| run.picture.is_none() && run.look.size == first) {
-            let line = div().w_full().child(self.words(&runs, first, ink));
+    fn line(&self, runs: &[Run], side: Option<Side>, ink: Hsla) -> Div {
+        let first = runs.first().map_or(0, |run| run.dress.look.size);
+        if runs.iter().all(|run| run.picture.is_none() && run.dress.look.size == first) {
+            let line = div().w_full().child(self.words(runs, first, ink));
             return match side {
-                Some("center") => line.text_center(),
-                Some(_) => line.text_right(),
+                Some(Side::Center) => line.text_center(),
+                Some(Side::Right) => line.text_right(),
                 None => line,
             };
         }
         // Letters of several sizes, and pictures between words, stand side by side and go to the next row one by one.
-        let row = h_flex().w_full().flex_wrap().items_end().when(side == Some("center"), |row| row.justify_center()).when(side == Some("right"), |row| row.justify_end());
+        let row = h_flex().w_full().flex_wrap().items_end().when(side == Some(Side::Center), |row| row.justify_center()).when(side == Some(Side::Right), |row| row.justify_end());
         // The line letters stand on lies higher in the box of large ones by this much of the difference in size.
-        let largest = runs.iter().map(|run| scale(run.look.size)).fold(0., f32::max);
+        let largest = runs.iter().map(|run| scale(run.dress.look.size)).fold(0., f32::max);
         let lift = |size: i8| self.size * (0.385 * (largest - scale(size)));
         row.children(runs.iter().flat_map(|run| {
             match &run.picture {
-                Some(cid) => vec![self.picture(cid, &run.text, ink)],
+                Some(picture) => vec![self.picture(&picture.cid, &picture.name, ink)],
                 None => run
-                    .text
+                    .words
                     .split_inclusive(' ')
                     // A plain space at the end of a piece would be lost.
-                    .map(|word| self.words(&[Run { text: word.replace(' ', "\u{a0}"), ..run.clone() }], run.look.size, ink).pb(lift(run.look.size)).into_any_element())
+                    .map(|word| self.words(&[Run { words: word.replace(' ', "\u{a0}"), ..run.clone() }], run.dress.look.size, ink).pb(lift(run.dress.look.size)).into_any_element())
                     .collect(),
             }
         }))
@@ -159,7 +162,7 @@ impl Page {
     fn picture(&self, cid: &str, name: &str, ink: Hsla) -> AnyElement {
         match self.pictures.get(cid) {
             Some(path) => div().my_1().child(Picture::new(path.clone(), PICTURE)).into_any_element(),
-            None => self.words(&[Run { text: name.to_string(), look: Look { italic: true, ..Look::default() }, ..Run::default() }], 0, ink).into_any_element(),
+            None => self.words(&[Run { words: name.to_string(), dress: Dress { look: Look { italic: true, ..Look::default() }, link: None }, ..Run::default() }], 0, ink).into_any_element(),
         }
     }
 
@@ -170,19 +173,19 @@ impl Page {
         let mut links: Vec<(Range<usize>, String)> = Vec::new();
         for run in runs {
             let start = text.len();
-            text += &run.text;
-            // Bold stands for a size only where the letters cannot have one.
-            let style = self.palette.style(&Look { size: 0, ..run.look });
-            let font = Font { weight: style.font_weight.unwrap_or_default(), style: style.font_style.unwrap_or_default(), ..font(if run.look.code { self.mono.clone() } else { self.font.clone() }) };
+            text += &run.words;
+            let style = self.palette.style(&run.dress, false);
+            let font =
+                Font { weight: style.font_weight.unwrap_or_default(), style: style.font_style.unwrap_or_default(), ..font(if run.dress.look.code { self.mono.clone() } else { self.font.clone() }) };
             looks.push(TextRun {
-                len: run.text.len(),
+                len: run.words.len(),
                 font,
                 color: style.color.unwrap_or(ink),
                 background_color: style.background_color,
                 underline: style.underline,
                 strikethrough: style.strikethrough,
             });
-            if let Some(target) = &run.link {
+            if let Some(target) = &run.dress.link {
                 links.push((start..text.len(), target.clone()));
             }
         }
@@ -214,7 +217,7 @@ impl Composer {
     }
 
     pub(super) fn render_preview(&self, cx: &App) -> Div {
-        letter(&self.draft, &self.text.read(cx).value(), self.plain.get(), cx)
+        letter(&self.draft, &self.text.read(cx).text(), self.plain.get(), cx)
     }
 }
 
