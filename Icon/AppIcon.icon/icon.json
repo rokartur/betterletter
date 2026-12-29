@@ -1,0 +1,101 @@
+{
+  "fill": {
+    "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": true,
+          "name": "flap",
+          "image-name-specializations": [
+            {
+              "value": "flap.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "flap-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "flap-dark.svg"
+            }
+          ]
+        },
+        {
+          "glass": true,
+          "name": "right",
+          "opacity": 0.75,
+          "image-name-specializations": [
+            {
+              "value": "right.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "right-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "right-dark.svg"
+            }
+          ]
+        },
+        {
+          "glass": true,
+          "name": "bottom",
+          "opacity": 0.5,
+          "image-name-specializations": [
+            {
+              "value": "bottom.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "bottom-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "bottom-dark.svg"
+            }
+          ]
+        },
+        {
+          "glass": true,
+          "name": "left",
+          "opacity": 0.25,
+          "image-name-specializations": [
+            {
+              "value": "left.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "left-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "left-dark.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
+      }
+    }
+  ]
+}

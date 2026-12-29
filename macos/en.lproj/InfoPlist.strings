@@ -1,0 +1,7 @@
+"E-mail message" = "E-mail message";
+"E-mail address" = "E-mail address";
+"Mailbox" = "Mailbox";
+"File" = "File";
+NSContactsUsageDescription = "Poczta completes addresses from your contacts and shows the pictures of people who write to you.";
+NSAppleEventsUsageDescription = "A rule can run a script of yours, and the script may control other apps.";
+NSLocalNetworkUsageDescription = "Poczta connects to a mail server in your own network when you have an account on it.";

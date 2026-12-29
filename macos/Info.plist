@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Poczta</string>
+	<key>CFBundleDisplayName</key><string>Poczta</string>
+	<key>CFBundleExecutable</key><string>Poczta</string>
+	<key>CFBundleIdentifier</key><string>com.rokartur.poczta</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<!-- scripts/bundle.sh puts the version of Cargo.toml here. -->
+	<key>CFBundleShortVersionString</key><string>0</string>
+	<key>CFBundleVersion</key><string>0</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>pl</string></array>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key><string>12.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+	<!-- What makes it a choice for the default mail app. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>E-mail address</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>CFBundleURLSchemes</key><array><string>mailto</string></array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>E-mail message</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.apple.mail.email</string><string>com.apple.mail.emlx</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>Mailbox</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.apple.mail.mbox</string></array>
+		</dict>
+		<!-- That type is the folder Mail exports to. The file of the same name that every other program writes has none. -->
+		<dict>
+			<key>CFBundleTypeName</key><string>Mailbox</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>CFBundleTypeExtensions</key><array><string>mbox</string></array>
+		</dict>
+		<!-- Any file can be dropped on the icon to go along with a new message, but none asks for this app. -->
+		<dict>
+			<key>CFBundleTypeName</key><string>File</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>None</string>
+			<key>LSItemContentTypes</key><array><string>public.item</string></array>
+		</dict>
+	</array>
+	<!-- The texts are in the InfoPlist.strings of each language; without a key here the system ends an app that asks. -->
+	<key>NSContactsUsageDescription</key><string>Poczta completes addresses from your contacts and shows the pictures of people who write to you.</string>
+	<key>NSAppleEventsUsageDescription</key><string>A rule can run a script of yours, and the script may control other apps.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Poczta connects to a mail server in your own network when you have an account on it.</string>
+</dict>
+</plist>

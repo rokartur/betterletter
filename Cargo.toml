@@ -1,0 +1,139 @@
+[package]
+name = "poczta"
+description = "A mail client for any address: iCloud, Outlook, Google or a custom domain."
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+members = ["core"]
+
+[features]
+# Drives the window from a script and takes screenshots without a display; see gpui-kit's docs/DRIVER.md.
+driver = ["gpui-kit/driver"]
+# Sample accounts on servers inside the app, to try it or to take pictures of it without a real mailbox.
+demo = ["poczta-core/fake"]
+
+[dependencies]
+poczta-core = { path = "core" }
+# The newest gpui-kit and, through its feature, gpui-fast, straight from crates.io: no forks and no [patch].
+gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
+gpui-webview = { version = "1.2.0", default-features = false, features = ["gpui-fast"] }
+# gpui-webview's own wry; another minor would be another type.
+wry = "0.57"
+async-channel = "2.5.0"
+base64 = "0.23.1"
+# The one gpui-fast draws pictures with, and only what it brings anyway.
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+imagesize = "0.15"
+jiff = "1.1.1"
+percent-encoding = "2.3.2"
+rust-i18n = "4.2.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+url = "2.5.9"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "NSAlert",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSColor",
+    "NSColorSpace",
+    "NSDockTile",
+    "NSAttributedString",
+    "NSEvent",
+    "NSFont",
+    "NSGraphicsContext",
+    "NSHapticFeedback",
+    "NSImage",
+    "NSImageRep",
+    "NSPasteboard",
+    "NSPrintInfo",
+    "NSPrintOperation",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSharingService",
+    "NSSound",
+    "NSSpellChecker",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "objc2-uniform-type-identifiers",
+] }
+objc2-contacts = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "CNContact",
+    "CNContactFetchRequest",
+    "CNContactStore",
+    "CNFetchRequest",
+    "CNGroup",
+    "CNLabeledValue",
+    "CNContact_Predicates",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "NSAttributedString",
+    "NSBundle",
+    "NSCalendar",
+    "NSData",
+    "NSDateFormatter",
+    "NSDictionary",
+    "NSFormatter",
+    "NSGeometry",
+    "NSLocale",
+    "NSNotification",
+    "NSArray",
+    "NSOperation",
+    "NSOrthography",
+    "NSPathUtilities",
+    "NSRange",
+    "NSRegularExpression",
+    "NSSpellServer",
+    "NSString",
+    "NSTextCheckingResult",
+    "NSThread",
+    "NSURL",
+] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-app-kit",
+    "WKNavigation",
+    "WKNavigationAction",
+    "WKNavigationDelegate",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "WKWebpagePreferences",
+    "WKWebsiteDataStore",
+] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
+
+[dev-dependencies]
+poczta-core = { path = "core", features = ["fake"] }
+gpui-kit = { version = "1.2.0", default-features = false, features = ["gpui-fast", "component", "assets", "test-support"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+# A page made to break its reader breaks one message; see `Reader::read`.
+panic = "unwind"
+strip = true

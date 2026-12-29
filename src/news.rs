@@ -1,0 +1,132 @@
+//! What mail does outside the window: a notification with its sound, the count on the Dock icon, and what rules ask for.
+
+use gpui_kit::{App, Entity};
+use poczta_core::engine::Event;
+use poczta_core::store::{Change, Store};
+use poczta_core::{Flags, Message, MessageId, Place, Role};
+use rust_i18n::t;
+
+use crate::acts::Act;
+use crate::post::{self, Post};
+use crate::settings::{Badge, Discard, Notify, Settings};
+use crate::{downloads, notify, tr, windows};
+
+/// More messages at once than this come as one notification.
+const FEW: usize = 3;
+const TAG: &str = "message:";
+
+pub fn follow(post: &Entity<Post>, cx: &mut App) {
+    cx.subscribe(post, |post, event: &Event, cx| match event {
+        Event::Arrived(_, messages) => arrived(&post, messages, cx),
+        Event::Elsewhere(_, messages) if cx.global::<Settings>().notify == Notify::All => arrived(&post, messages, cx),
+        Event::Asked(_, asked) => {
+            asked.sounds.iter().for_each(|sound| notify::play(sound));
+            if asked.bounce {
+                notify::bounce();
+            }
+            tell(&messages(&post, &asked.notify, cx), cx);
+        }
+        Event::Reminded(ids) => {
+            for message in messages(&post, ids, cx) {
+                notify::post(format!("{TAG}{}", message.id), t!("news.reminder", name = message.from.display()).to_string(), text(&message), actions(cx), cx);
+            }
+            notify::play(&cx.global::<Settings>().sound);
+        }
+        _ => {}
+    })
+    .detach();
+    count(post, cx);
+    cx.observe(post, |post, cx| count(&post, cx)).detach();
+    let counted = post.clone();
+    cx.observe_global::<Settings>(move |cx| count(&counted, cx)).detach();
+    cx.on_system_notification_response(|response, cx| {
+        let Some(id) = response.tag.strip_prefix(TAG).and_then(|id| id.parse::<MessageId>().ok()) else {
+            return windows::with_main(cx, |_, _, _| {});
+        };
+        match response.action_id.as_deref() {
+            Some("reply") => windows::with_main(cx, move |poczta, window, cx| poczta.answer_message(id, window, cx)),
+            Some("read") => without_window(id, cx, |post, cx| post.read(cx).engine.change(&[id], Change::Add(Flags::SEEN)).map(|_| ())),
+            Some("discard") => without_window(id, cx, |post, cx| {
+                let role = if Act::discard(cx) == Act::Archive { Role::Archive } else { Role::Trash };
+                post.read(cx).engine.shelve(&[id], role)?;
+                if role == Role::Trash {
+                    downloads::deleted(&[id], cx);
+                }
+                Ok(())
+            }),
+            _ => windows::with_main(cx, move |poczta, window, cx| poczta.open_message(id, window, cx)),
+        }
+    });
+}
+
+/// What a button on a notification does needs no window, and must not bring one up.
+fn without_window(id: MessageId, cx: &mut App, run: impl FnOnce(&Entity<Post>, &mut App) -> poczta_core::Result<()>) {
+    let post = Post::of(cx);
+    if let Err(error) = run(&post, cx) {
+        eprintln!("poczta: message {id}: {error}");
+    }
+}
+
+fn count(post: &Entity<Post>, cx: &App) {
+    let post = post.read(cx);
+    let unread = match cx.global::<Settings>().badge {
+        Badge::Inbox => post.count(&Place::Role(Role::Inbox)),
+        // Mail that lies in the junk, the trash or in two places at once is not waiting for anyone.
+        Badge::All => post.folders.iter().filter(|folder| matches!(folder.role, None | Some(Role::Inbox | Role::Archive))).map(|folder| folder.unread).sum(),
+        Badge::Nothing => 0,
+    };
+    notify::set_badge(unread as usize);
+}
+
+fn messages(post: &Entity<Post>, ids: &[MessageId], cx: &App) -> Vec<Message> {
+    let store = post.read(cx).engine.store();
+    ids.iter().filter_map(|id| store.message(*id).ok().flatten()).collect()
+}
+
+/// Whether the settings want the user to hear of a message.
+fn wanted(message: &Message, notify: Notify, store: &Store) -> bool {
+    let from = &message.from.email;
+    match notify {
+        Notify::Inbox | Notify::All => true,
+        Notify::Vips => store.sender(from).is_ok_and(|sender| sender.vip),
+        Notify::Contacts => store.sender(from).is_ok_and(|sender| sender.vip || sender.known) || store.knows(from).unwrap_or(false),
+        Notify::Nothing => false,
+    }
+}
+
+fn arrived(post: &Entity<Post>, ids: &[MessageId], cx: &App) {
+    let notify = cx.global::<Settings>().notify;
+    let mut messages = messages(post, ids, cx);
+    messages.retain(|message| wanted(message, notify, post.read(cx).engine.store()));
+    if !messages.is_empty() {
+        tell(&messages, cx);
+        notify::play(&cx.global::<Settings>().sound);
+    }
+}
+
+fn text(message: &Message) -> String {
+    let (subject, start) = (post::subject_of(&message.subject, message.seal), post::start_of(&message.snippet, message.seal));
+    if start.is_empty() { subject.to_string() } else { format!("{subject}\n{start}") }
+}
+
+fn actions(cx: &App) -> Vec<(&'static str, gpui_kit::SharedString)> {
+    let discard = if cx.global::<Settings>().discard == Discard::Archive { tr!("command.archive") } else { tr!("command.trash") };
+    vec![("reply", tr!("command.reply")), ("read", tr!("list.mark_read")), ("discard", discard)]
+}
+
+fn tell(messages: &[Message], cx: &App) {
+    let Some(newest) = messages.iter().max_by_key(|message| message.date) else { return };
+    if messages.len() > FEW {
+        let names = messages.iter().map(|message| message.from.short().to_string()).fold(Vec::new(), |mut names, name| {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+            names
+        });
+        let body = names.iter().take(FEW).cloned().collect::<Vec<_>>().join(", ");
+        return notify::post(format!("{TAG}{}", newest.id), t!("news.several", count = messages.len()).to_string(), body, Vec::new(), cx);
+    }
+    for message in messages {
+        notify::post(format!("{TAG}{}", message.id), message.from.display().to_string(), text(message), actions(cx), cx);
+    }
+}

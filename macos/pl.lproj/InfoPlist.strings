@@ -1,0 +1,7 @@
+"E-mail message" = "Wiadomość e-mail";
+"E-mail address" = "Adres e-mail";
+"Mailbox" = "Skrzynka pocztowa";
+"File" = "Plik";
+NSContactsUsageDescription = "Poczta podpowiada adresy z Twoich kontaktów i pokazuje zdjęcia osób, które do Ciebie piszą.";
+NSAppleEventsUsageDescription = "Reguła może uruchomić Twój skrypt, a skrypt może sterować innymi aplikacjami.";
+NSLocalNetworkUsageDescription = "Poczta łączy się z serwerem poczty w Twojej sieci, gdy masz na nim konto.";
