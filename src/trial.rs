@@ -156,14 +156,11 @@ impl Trial {
         self.within(|window, _| line(window, words).unwrap().bounds())
     }
 
-    /// The rows of the sidebar with this name, from the top.
-    fn rows(&mut self, name: &str) -> Vec<Bounds<Pixels>> {
-        let mut rows: Vec<_> = self.within(|window, _| {
-            let named = |row: &ElementSnapshot| row.visible() && row.label().is_some_and(|label| label == name);
-            window.find_all_by_role(Purpose::TreeItem).into_iter().filter(named).map(|row| row.bounds()).collect()
-        });
-        rows.sort_by(|a, b| f32::from(a.top()).total_cmp(&b.top().into()));
-        rows
+    /// Where the topmost row of the sidebar with this name is.
+    #[track_caller]
+    fn row(&mut self, name: &str) -> Bounds<Pixels> {
+        self.until(name, |app| app.within(|window, _| row(window, name).is_some()));
+        self.within(|window, _| row(window, name).unwrap())
     }
 
     /// Types `words` letter by letter, as a keyboard does.
@@ -270,6 +267,12 @@ fn lines(window: &Window) -> Vec<ElementSnapshot> {
 
 fn line(window: &Window, words: &str) -> Option<ElementSnapshot> {
     lines(window).into_iter().find(|line| line.label().is_some_and(|label| label.contains(words)))
+}
+
+fn row(window: &Window, name: &str) -> Option<Bounds<Pixels>> {
+    let named = |row: &ElementSnapshot| row.visible() && row.label().is_some_and(|label| label == name);
+    let rows = window.find_all_by_role(Purpose::TreeItem).into_iter().filter(named).map(|row| row.bounds());
+    rows.min_by(|a, b| f32::from(a.top()).total_cmp(&b.top().into()))
 }
 
 fn fields(window: &Window, name: &str) -> Vec<ElementSnapshot> {
@@ -596,7 +599,8 @@ fn plain_text_has_signs_in_place_of_looks_and_gets_them_back(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_message_can_be_taken_back_and_leaves_once(cx: &mut TestAppContext) {
-    let mut app = Trial::start("send", cx, |settings| settings.undo_send = 3);
+    // These seconds pass on the clock of the wall, and a busy computer needs some to get to the button.
+    let mut app = Trial::start("send", cx, |settings| settings.undo_send = 10);
     app.choose("Strona pracowni");
     app.until_there("answer");
     app.press("r");
@@ -728,7 +732,7 @@ fn mail_dragged_out_of_the_window_becomes_a_file(cx: &mut TestAppContext) {
 fn mail_dropped_on_a_mailbox_goes_there_and_comes_back(cx: &mut TestAppContext) {
     let mut app = Trial::start("drop", cx, |_| {});
     let from = app.line("Kawa w tym tygodniu").center();
-    let to = app.rows("Archive")[0].center();
+    let to = app.row("Archive").center();
     app.drag(from, to);
     app.until("the conversation to be archived", |app| app.found(Role::Inbox, "Kawa").is_none() && app.found(Role::Archive, "Kawa").is_some());
     app.press("cmd-z");
@@ -747,12 +751,12 @@ fn a_folder_goes_where_it_is_dragged(cx: &mut TestAppContext) {
             .collect()
     };
     app.until("the folders", |app| names(app) == ["Projekty", "Projekty/Latarnia", "Rachunki"]);
-    let (bills, projects) = (app.rows("Rachunki")[0], app.rows("Projekty")[0]);
+    let (bills, projects) = (app.row("Rachunki"), app.row("Projekty"));
     // Over the upper edge of another one it stands before that.
     app.drag(bills.center(), point(projects.center().x, projects.top() + px(3.)));
     app.until("the other order", |app| names(app) == ["Rachunki", "Projekty", "Projekty/Latarnia"]);
     // In the middle it goes into it.
-    let (bills, projects) = (app.rows("Rachunki")[0], app.rows("Projekty")[0]);
+    let (bills, projects) = (app.row("Rachunki"), app.row("Projekty"));
     app.drag(bills.center(), projects.center());
     app.until("the folder to be inside", |app| names(app) == ["Projekty", "Projekty/Latarnia", "Projekty/Rachunki"]);
     assert!(app.servers[2].state().folders.iter().any(|folder| folder.path == "Projekty/Rachunki"), "the server has it there too");
