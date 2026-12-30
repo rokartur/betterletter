@@ -17,7 +17,8 @@ in full, a blank is missing and hidden in the app.
 - [~] Accent color and reduced motion of the desktop, followed while the app runs
 - [~] Asking for attention; on Wayland a second start cannot put the window in front by itself
 - [~] GNOME, X11, other distributions, aarch64
-- [ ] Updating itself; packages (rpm, deb, Flatpak): `scripts/install-linux.sh` takes `DESTDIR` for them
+- [~] Packages (deb, rpm) for x86_64 and aarch64, made by `scripts/package-linux.sh`
+- [ ] Updating itself; Flatpak
 - [ ] S/MIME, spell checking, the address book of the system, sharing, Quick Look, window tabs, date detection
 - [ ] The design of a message inside the conversation, which shows its text and pictures there
 - [ ] Formatted text through the clipboard, saving as RTF

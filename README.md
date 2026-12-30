@@ -26,9 +26,9 @@ Passwords and tokens are kept in the login keychain, on Linux in the Secret Serv
 You need Rust 1.95 or newer, and:
 
 - on macOS, Xcode with its command line tools;
-- on Linux, the headers of GTK 3 and WebKitGTK 4.1: `gtk3-devel webkit2gtk4.1-devel` on Fedora,
-  `libgtk-3-dev libwebkit2gtk-4.1-dev` on Debian and Ubuntu. They print, and show a message in its original design;
-  everything else is drawn by the app itself.
+- on Linux, the headers of GTK 3, WebKitGTK 4.1 and xkbcommon: `gtk3-devel webkit2gtk4.1-devel libxkbcommon-x11-devel` on
+  Fedora, `libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon-x11-dev` on Debian and Ubuntu. The first two print, and show a
+  message in its original design; everything else is drawn by the app itself.
 
 ```sh
 cargo run                         # the app, with your real mail
@@ -40,6 +40,17 @@ cargo test --workspace            # the tests; `ulimit -n 4096` first, they open
 
 ## Installing on Linux
 
+Every [release](https://github.com/rokartur/betterletter/releases) has a `.deb` and an `.rpm`, for x86_64 and for ARM
+(aarch64). They need Debian 13, Ubuntu 24.04, Fedora 40 or anything newer, and a graphics driver with Vulkan. On
+Debian 12 take `mesa-vulkan-drivers` from `bookworm-backports`: with the one of Debian 12 itself the window stayed black.
+
+```sh
+sudo apt install ./betterletter-*.deb       # Debian, Ubuntu
+sudo dnf install ./betterletter-*.rpm       # Fedora
+```
+
+The app does not update itself on Linux: install the package of the next release over it. From the source:
+
 ```sh
 scripts/install-linux.sh          # into ~/.local, or into the prefix you give it
 ```
@@ -50,7 +61,7 @@ plain icon of Wayland in the taskbar and in Alt+Tab.
 What only macOS has is not shown on Linux: S/MIME, spell checking, sharing, Quick Look, the address book of the system. The whole list is in
 [docs/linux.md](docs/linux.md).
 
-## Making a release for macOS
+## Making a release
 
 ```sh
 BETTERLETTER_SIGN_IDENTITY="Developer ID Application: ..." \
@@ -68,12 +79,20 @@ variables the app is signed ad hoc, which is enough for your own computer. A bun
 | `BETTERLETTER_MICROSOFT_CLIENT_ID` | Signing in with Microsoft |
 | `BETTERLETTER_REPORTS` | The address error reports are written to |
 
+The packages for Linux are made in a container, once with `linux/amd64` and once with `linux/arm64`; the build reads the
+same variables, handed over with `-e`:
+
+```sh
+docker build --platform linux/amd64 -t betterletter-linux linux
+docker run --rm --platform linux/amd64 -v "$PWD:/src" -w /src betterletter-linux scripts/package-linux.sh
+```
+
 ```sh
 scripts/release.sh notes.md
 ```
 
-This publishes the packed app as the GitHub release `v` and the version of `Cargo.toml`, after checking that the app will
-take it. Raise the version first: `0.2.0`, or `0.2.0-beta.1` for a beta.
+This publishes the packed app and the packages as the GitHub release `v` and the version of `Cargo.toml`, after checking
+that the app will take it. Raise the version first: `0.2.0`, or `0.2.0-beta.1` for a beta.
 
 ## How the app updates itself
 

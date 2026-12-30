@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Publishes dist/BetterLetter.zip as the GitHub release of the version in Cargo.toml, from where every BetterLetter takes
-# its update. A version with a suffix, such as 0.2.0-beta.1, goes only to those who want betas.
+# Publishes dist/BetterLetter.zip as the GitHub release of the version in Cargo.toml, from where every BetterLetter on
+# macOS takes its update, together with the packages for Linux that scripts/package-linux.sh made. A version with a suffix,
+# such as 0.2.0-beta.1, goes only to those who want betas.
 #
 # Usage: scripts/release.sh <file with the notes, in Markdown>
 set -euo pipefail
@@ -12,6 +13,8 @@ notes=${1:?the file with the notes}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 tag=v$version
 zip=dist/BetterLetter.zip
+packages=(dist/betterletter-"$version"-{x86_64,aarch64}.{deb,rpm})
+for package in "${packages[@]}"; do [ -s "$package" ] || fail "$package is missing"; done
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "there are changes that are not committed"
 git fetch --quiet --tags origin main
@@ -33,4 +36,4 @@ packed=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info
 
 kind=--latest
 [[ $version == *-* ]] && kind=--prerelease
-gh release create "$tag" "$zip" --target "$commit" --title "BetterLetter $version" --notes-file "$notes" "$kind"
+gh release create "$tag" "$zip" "${packages[@]}" --target "$commit" --title "BetterLetter $version" --notes-file "$notes" "$kind"

@@ -4,8 +4,8 @@
 #   scripts/install-linux.sh [prefix]
 #
 # DESTDIR goes before the prefix, for whoever makes a package. Read by the build itself: the same as in bundle.sh.
-# Needs the headers of GTK 3 and WebKitGTK 4.1: gtk3-devel webkit2gtk4.1-devel on Fedora,
-# libgtk-3-dev libwebkit2gtk-4.1-dev on Debian and Ubuntu.
+# Needs the headers of GTK 3, WebKitGTK 4.1 and xkbcommon: gtk3-devel webkit2gtk4.1-devel libxkbcommon-x11-devel on Fedora,
+# libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon-x11-dev on Debian and Ubuntu.
 set -euo pipefail
 prefix=$(realpath -m "${1:-$HOME/.local}")
 cd "$(dirname "$0")/.."
