@@ -1,5 +1,6 @@
 //! The system's own way of handing something over: AirDrop, Messages, Notes, and whatever else on this computer takes it.
 
+use std::hash::{BuildHasher as _, RandomState};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{Pixels, Point, Window};
@@ -9,9 +10,13 @@ pub const HERE: bool = cfg!(target_os = "macos");
 
 /// A new folder for files that are made only to be handed over. The system clears it in its own time.
 pub fn folder() -> std::io::Result<PathBuf> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let folder = std::env::temp_dir().join("betterletter-share").join(format!("{:x}", now.as_micros()));
-    std::fs::create_dir_all(&folder)?;
+    // On Linux everyone on the computer shares `/tmp`: nobody else may read the folder, know its name before or have made it.
+    let name = RandomState::new().hash_one(std::process::id());
+    let folder = std::env::temp_dir().join(format!("betterletter-share-{name:016x}"));
+    let mut own = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut own, 0o700);
+    own.create(&folder)?;
     Ok(folder)
 }
 
@@ -41,4 +46,15 @@ pub fn offer(path: &Path, at: Point<Pixels>, window: &Window) {
 #[cfg(not(all(target_os = "macos", not(feature = "driver"))))]
 pub fn offer(path: &Path, at: Point<Pixels>, _: &Window) {
     eprintln!("would share {} at {at:?}", path.display());
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn what_is_handed_over_is_not_for_others_on_this_computer() {
+        let (one, other) = (super::folder().unwrap(), super::folder().unwrap());
+        assert_ne!(one, other);
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&one).unwrap().permissions()) & 0o777, 0o700);
+        [one, other].iter().for_each(|folder| std::fs::remove_dir(folder).unwrap());
+    }
 }

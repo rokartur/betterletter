@@ -7,6 +7,7 @@ use std::time::Duration;
 use betterletter_core::engine::Status;
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{InteractiveElementExt as _, ResizeHandleRenderer, ResizeHandleState, Transition, resize_handle, transition};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -15,6 +16,7 @@ use super::BetterLetter;
 use crate::settings::{self, Layout, Settings};
 use crate::ui::accounts::AccountForm;
 use crate::ui::icons::AppIcon;
+use crate::ui::reader::Reader;
 use crate::ui::{self, BAR, Variant, motion};
 use crate::{keys, tr};
 
@@ -86,7 +88,19 @@ impl BetterLetter {
             .icon(AppIcon::SquarePen)
             .tooltip_with_action(tr!("command.new_message"), &keys::NewMessage, None)
             .on_click(cx.listener(|this, _, window, cx| this.new_message(window, cx)));
-        h_flex().flex_none().gap_0p5().child(toggle).child(write)
+        let menu = (!cfg!(target_os = "macos")).then(|| {
+            let (this, list) = (cx.entity(), self.list.focus_handle(cx));
+            let button = ui::icon_button("menu", Variant::Ghost, IconName::Menu, tr!("menu.all")).dropdown_menu(move |menu, window, cx| {
+                let before = this.read(cx).before_menu.clone().filter(|before| before.is_rendered(window));
+                crate::menus::all(menu, &before.unwrap_or_else(|| list.clone()), window, cx)
+            });
+            // By the time it opens the keyboard is in the menu.
+            div()
+                .capture_any_mouse_down(cx.listener(|this, _, window, cx| this.before_menu = window.focused(cx)))
+                .capture_key_down(cx.listener(|this, _, window, cx| this.before_menu = window.focused(cx)))
+                .child(button)
+        });
+        h_flex().flex_none().gap_0p5().children(menu).child(toggle).child(write)
     }
 
     /// The sidebar under the bar whose buttons stay when it goes.
@@ -188,13 +202,13 @@ impl BetterLetter {
             let letter = self.outbox.read(cx).render_letter(cx);
             return v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(letter));
         }
-        let bar = self.reader.update(cx, |reader, cx| reader.render_bar(false, cx));
+        let bar = Reader::render_bar(&self.reader, false, cx);
         v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(self.reader.clone()))
     }
 
     /// Whether the window is too narrow for the sidebar beside the list and a conversation. It slides over them then.
     pub(super) fn is_narrow(&self, window: &Window, cx: &App) -> bool {
-        self.layout(cx) == Layout::Side && window.viewport_size().width < px(self.panes.sidebar + LIST.start) + READER
+        self.layout(cx) == Layout::Side && ui::inside(window).width < px(self.panes.sidebar + LIST.start) + READER
     }
 
     pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<BetterLetter>) {
@@ -223,7 +237,7 @@ impl BetterLetter {
         let narrow = self.is_narrow(window, cx);
         self.drawer &= narrow;
         let (shown, compact) = (cx.global::<Settings>().sidebar && !narrow, cx.global::<Settings>().compact);
-        let whole = window.viewport_size();
+        let whole = ui::inside(window);
         let open = ui::motion::sliding("sidebar-slides", shown, window, cx);
         let sidebar = px(self.panes.sidebar);
         let side = sidebar * open;
@@ -240,7 +254,7 @@ impl BetterLetter {
             Layout::Below => whole.width - beside,
             Layout::Hidden => whole.width - beside - px(260.),
         };
-        self.reader.update(cx, |reader, cx| reader.fit(room, cx));
+        Reader::fit(&self.reader, room, cx);
         let height = px(self.panes.height).min(whole.height - UNDER).max(px(STACK.start));
 
         let nav = div().absolute().top_0().left_0().child(TitleBar::new().window_controls(false).h(BAR).pr_0().border_0().bg(transparent_black()).child(self.render_nav(cx)));
@@ -264,7 +278,7 @@ impl BetterLetter {
                 v_flex().child(mails).child(div().flex_1().min_h_0().w_full().child(self.render_reader(cx)))
             }
             Layout::Hidden => {
-                let bar = if self.sending { self.outbox.update(cx, |outbox, cx| outbox.render_letter_bar(cx)) } else { self.reader.update(cx, |reader, cx| reader.render_bar(false, cx)) };
+                let bar = if self.sending { self.outbox.update(cx, |outbox, cx| outbox.render_letter_bar(cx)) } else { Reader::render_bar(&self.reader, false, cx) };
                 h_flex().child(self.render_list(left, Some(bar), window, cx))
             }
         };
@@ -399,11 +413,9 @@ impl Render for BetterLetter {
         let body = if let Some(form) = self.welcome.clone() {
             self.render_welcome(form, cx).into_any_element()
         } else if self.only.is_some() {
-            let room = window.viewport_size().width;
-            let bar = self.reader.update(cx, |reader, cx| {
-                reader.fit(room, cx);
-                reader.render_bar(true, cx)
-            });
+            let room = ui::inside(window).width;
+            Reader::fit(&self.reader, room, cx);
+            let bar = Reader::render_bar(&self.reader, true, cx);
             v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(self.reader.clone())).into_any_element()
         } else {
             self.render_panes(window, cx)

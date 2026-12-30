@@ -65,7 +65,7 @@ fn query(domain: &str, kind: u16) -> Option<Vec<u8>> {
         #[cfg_attr(target_os = "linux", link_name = "__res_ninit")]
         fn res_ninit(state: *mut State) -> libc::c_int;
         #[cfg_attr(target_os = "macos", link_name = "res_9_nquery")]
-        #[cfg_attr(target_os = "linux", link_name = "__res_nquery")]
+        // In glibc this one has no underscores since 2.34.
         fn res_nquery(state: *mut State, name: *const libc::c_char, class: libc::c_int, kind: libc::c_int, answer: *mut u8, length: libc::c_int) -> libc::c_int;
         #[cfg_attr(target_os = "macos", link_name = "res_9_nclose")]
         #[cfg_attr(target_os = "linux", link_name = "__res_nclose")]

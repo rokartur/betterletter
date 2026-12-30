@@ -224,14 +224,23 @@ fn ask_to_remove(id: AccountId, window: &mut Window, cx: &mut App) {
     let title = tr!("settings.remove_title", name = account_name(&account));
     ui::ask(title, text, tr!("settings.remove_account"), true, window, cx, move |window, cx| {
         let post = Post::of(cx);
-        let removed = post.read(cx).engine.remove_account(id);
-        post.update(cx, |post, cx| {
-            post.reload(cx);
-            cx.notify();
-        });
-        if let Err(error) = removed {
-            window.push_notification(gpui_kit::component::notification::Notification::error(explain(&error)), cx);
-        }
+        let engine = post.read(cx).engine.clone();
+        // The keychain may ask the user something first, and the window it waits behind must not stand still.
+        let removed = cx.background_spawn(async move { engine.remove_account(id) });
+        window
+            .spawn(cx, async move |cx| {
+                let removed = removed.await;
+                let _ = cx.update(|window, cx| {
+                    post.update(cx, |post, cx| {
+                        post.reload(cx);
+                        cx.notify();
+                    });
+                    if let Err(error) = removed {
+                        window.push_notification(gpui_kit::component::notification::Notification::error(explain(&error)), cx);
+                    }
+                });
+            })
+            .detach();
     });
 }
 

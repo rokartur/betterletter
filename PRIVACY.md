@@ -5,9 +5,9 @@ Its makers get nothing, unless you send them a message.
 
 ## What stays on your computer
 
-- Your mail, its attachments, drafts, rules and settings, in `~/Library/Application Support/BetterLetter`. They are not
-  encrypted there; FileVault encrypts them together with the rest of the disk.
-- Passwords and sign-in tokens, in your login keychain.
+- Your mail, its attachments, drafts, rules and settings, in `~/Library/Application Support/BetterLetter`, on Linux in
+  `~/.local/share/betterletter`. They are not encrypted there; FileVault or LUKS encrypts them together with the rest of the disk.
+- Passwords and sign-in tokens, in your login keychain, on Linux in KWallet or GNOME Keyring.
 - A few details of the last error, in `crash.txt` in the same folder, until the next start.
 
 Removing an account removes its mail and its password from the computer. The mail on the server stays.
@@ -22,11 +22,11 @@ Removing an account removes its mail and its password from the computer. The mai
 | Whoever hosts a picture in a message | When the picture loads. By itself that happens only for people you know; you can have it always, or only when you ask | Your network address and the time |
 | A page you link to | When you ask for a preview of the link while writing | Your network address and the time |
 | A mailing list | When you click Unsubscribe | What its link contains |
-| GitHub | Once a day, to look for a new version, and when there is one, to download it; it can be turned off in the settings | Your network address and the time |
+| GitHub | On macOS, once a day, to look for a new version, and when there is one, to download it; it can be turned off in the settings | Your network address and the time |
 
 ## Your contacts
 
-If you allow it, the app reads the names, addresses and pictures in your address book to complete addresses and to show who
+On macOS, if you allow it, the app reads the names, addresses and pictures in your address book to complete addresses and to show who
 writes. They are not copied anywhere.
 
 ## Error reports

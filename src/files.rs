@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use betterletter_core::Error;
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{App, Image, ImageFormat, PathPromptOptions, SharedString, Task, Window};
+use gpui_kit::{App, Image, PathPromptOptions, SharedString, Task, Window};
 
 use crate::keys;
 use crate::settings::Settings;
@@ -49,6 +49,10 @@ pub fn icon(mime: &str) -> Icon {
 pub fn downloads(cx: &App) -> PathBuf {
     if let Some(own) = cx.global::<Settings>().downloads.clone().filter(|own| own.is_dir()) {
         return own;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(downloads) = gtk::glib::user_special_dir(gtk::glib::UserDirectory::Downloads).filter(|downloads| downloads.is_dir()) {
+        return downloads;
     }
     let home = std::env::home_dir().unwrap_or_default();
     let downloads = home.join("Downloads");
@@ -148,8 +152,23 @@ pub fn open_with(path: &Path, program: &Path) -> Result<(), Error> {
         eprintln!("would open {} with {}", path.display(), program.display());
         return Ok(());
     }
-    let opened = std::process::Command::new("/usr/bin/open").arg("-a").arg(program).arg(path).spawn();
-    opened.map(|_| ()).map_err(|error| Error::file(program, error))
+    #[cfg(target_os = "linux")]
+    let opened = {
+        use gtk::gio::prelude::*;
+        use gtk::gio::{AppLaunchContext, DesktopAppInfo, File};
+        let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+        DesktopAppInfo::from_filename(program).ok_or_else(gone).and_then(|own| own.launch(&[File::for_path(path)], AppLaunchContext::NONE).map_err(std::io::Error::other))
+    };
+    #[cfg(not(target_os = "linux"))]
+    let opened = std::process::Command::new("/usr/bin/open").arg("-a").arg(program).arg(path).spawn().map(|_| ());
+    opened.map_err(|error| Error::file(program, error))
+}
+
+/// The program a desktop entry describes, if it has a file.
+#[cfg(target_os = "linux")]
+pub fn program(entry: &gtk::gio::AppInfo) -> Option<Program> {
+    use gtk::gio::prelude::*;
+    Some(Program { name: entry.display_name().to_string().into(), path: entry.downcast_ref::<gtk::gio::DesktopAppInfo>()?.filename()? })
 }
 
 /// The program at `path`, by the name the Finder shows.
@@ -160,8 +179,8 @@ pub fn program(path: &Path) -> Program {
     Program { name: shown.strip_suffix(".app").unwrap_or(&shown).to_string().into(), path: path.to_path_buf() }
 }
 
-/// The program's own icon, as the Finder shows it.
-#[cfg(target_os = "macos")]
+/// The program's own icon, as the system shows it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn program_icon(program: &Path) -> Option<Arc<Image>> {
     use std::cell::RefCell;
     use std::collections::HashMap;
@@ -188,13 +207,51 @@ fn draw_icon(program: &Path) -> Option<Arc<Image>> {
     let drawn = unsafe { icon.CGImageForProposedRect_context_hints(&mut size, None, None) }?;
     let picture = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &drawn);
     let bytes = unsafe { picture.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
-    Some(Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())))
+    Some(Arc::new(Image::from_bytes(gpui_kit::ImageFormat::Png, bytes.to_vec())))
 }
 
-#[cfg(not(target_os = "macos"))]
+// shortcut: only what programs install for every icon theme; a theme's own drawings would take GTK's lookup.
+#[cfg(target_os = "linux")]
+fn draw_icon(program: &Path) -> Option<Arc<Image>> {
+    use gpui_kit::ImageFormat;
+    use gtk::gio::prelude::*;
+    use gtk::{gio, glib};
+    const PLACES: [(&str, &str); 8] = [
+        ("icons/hicolor/scalable/apps", "svg"),
+        ("icons/hicolor/64x64/apps", "png"),
+        ("icons/hicolor/48x48/apps", "png"),
+        ("icons/hicolor/128x128/apps", "png"),
+        ("icons/hicolor/256x256/apps", "png"),
+        ("icons/hicolor/32x32/apps", "png"),
+        ("pixmaps", "svg"),
+        ("pixmaps", "png"),
+    ];
+    let icon = gio::DesktopAppInfo::from_filename(program)?.icon()?;
+    let file = match icon.downcast_ref::<gio::FileIcon>() {
+        Some(icon) => icon.file().path()?,
+        None => {
+            let names = icon.downcast_ref::<gio::ThemedIcon>()?.names();
+            let folders: Vec<PathBuf> = std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs()).collect();
+            let places = PLACES.iter().flat_map(|(place, extension)| folders.iter().map(move |folder| (folder.join(place), extension)));
+            places.flat_map(|(place, extension)| names.iter().map(move |name| place.join(format!("{name}.{extension}"))).collect::<Vec<_>>()).find(|path| path.is_file())?
+        }
+    };
+    let format = match file.extension()?.to_str()? {
+        "svg" => ImageFormat::Svg,
+        "png" => ImageFormat::Png,
+        _ => return None,
+    };
+    Some(Arc::new(Image::from_bytes(format, std::fs::read(file).ok()?)))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn program_icon(_: &Path) -> Option<Arc<Image>> {
     None
 }
+
+/// More programs than this make no menu.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const MOST: usize = 12;
 
 /// The programs that open files named like this one, the usual one first.
 #[cfg(target_os = "macos")]
@@ -202,7 +259,6 @@ pub fn programs_for(name: &str) -> Vec<Program> {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::NSString;
     use objc2_uniform_type_identifiers::UTType;
-    const MOST: usize = 12;
     let Some(extension) = Path::new(name).extension() else { return Vec::new() };
     let Some(kind) = UTType::typeWithFilenameExtension(&NSString::from_str(&extension.to_string_lossy())) else { return Vec::new() };
     let mut programs: Vec<Program> = Vec::new();
@@ -220,7 +276,23 @@ pub fn programs_for(name: &str) -> Vec<Program> {
     programs
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub fn programs_for(name: &str) -> Vec<Program> {
+    use gtk::gio;
+    let (kind, _) = gio::content_type_guess(Some(name), &[]);
+    let mut programs: Vec<Program> = Vec::new();
+    for program in gio::AppInfo::all_for_type(&kind).iter().filter_map(program) {
+        if programs.iter().all(|own| own.name != program.name) {
+            programs.push(program);
+        }
+        if programs.len() == MOST {
+            break;
+        }
+    }
+    programs
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn programs_for(_: &str) -> Vec<Program> {
     Vec::new()
 }

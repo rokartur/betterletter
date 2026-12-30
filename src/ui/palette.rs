@@ -10,7 +10,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex
 use gpui_kit::*;
 
 use crate::acts::Act;
-use crate::keys::{COMMANDS, Group, ShowArchive, ShowDrafts, ShowEverything, ShowFlagged, ShowInbox, ShowJunk, ShowOutbox, ShowReminders, ShowSent, ShowTrash, ShowVips, mark};
+use crate::keys::{self, Group, ShowArchive, ShowDrafts, ShowEverything, ShowFlagged, ShowInbox, ShowJunk, ShowOutbox, ShowReminders, ShowSent, ShowTrash, ShowVips, mark};
 use crate::post::{Post, account_name, folder_name};
 use crate::settings::Settings;
 use crate::ui::icons::AppIcon;
@@ -181,8 +181,7 @@ impl Palette {
     pub fn commands(window: &mut Window, cx: &mut Context<Palette>) -> Palette {
         let goes = |action: &dyn Action| WAYS.iter().any(|(_, way)| way().name() == action.name()) || action.name() == ShowOutbox.name();
         let lines = |group: Group| -> Vec<Line> {
-            COMMANDS
-                .iter()
+            keys::commands()
                 .filter(|command| command.group == group && command.title != "command.palette")
                 .map(|command| (command, (command.action)()))
                 .filter(|(_, action)| !goes(&**action) && window.is_action_available(&**action, cx))
@@ -452,7 +451,7 @@ impl Render for Palette {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, Choice, IconName, Line, Section, fitting, icon};
+    use super::{Choice, IconName, Line, Section, fitting, icon};
 
     fn section(title: &'static str, lines: &[(&'static str, &'static str)]) -> Section {
         let line = |(name, detail): &(&'static str, &'static str)| Line { icon: IconName::Inbox.into(), name: (*name).into(), detail: (*detail).into(), key: None, choice: Choice::Search };
@@ -461,7 +460,7 @@ mod tests {
 
     #[test]
     fn every_command_has_an_icon() {
-        let without: Vec<&str> = COMMANDS.iter().map(|command| command.title).filter(|title| icon(title).is_none()).collect();
+        let without: Vec<&str> = crate::keys::commands().map(|command| command.title).filter(|title| icon(title).is_none()).collect();
         assert!(without.is_empty(), "{without:?}");
     }
 

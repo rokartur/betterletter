@@ -14,7 +14,7 @@ use gpui_kit::*;
 use super::answers::{Answer, SaveAs};
 use super::{Entry, Reader, ReaderEvent, Text};
 use crate::acts::Act;
-use crate::ui::field::{is_word, look_up_item};
+use crate::ui::field::{DICTIONARY, is_word, look_up_item};
 use crate::ui::icons::AppIcon;
 use crate::ui::mail_list::Asking;
 use crate::ui::mail_list::menu::{flags, reminders};
@@ -149,7 +149,7 @@ fn link_menu(menu: PopupMenu, link: &SharedString, reader: &WeakEntity<Reader>, 
 /// What can be done with the words chosen in a message.
 fn words_menu(menu: PopupMenu, words: SharedString, id: MessageId, reader: &WeakEntity<Reader>, window: &Window) -> PopupMenu {
     let mut menu = menu.min_w(px(220.));
-    if is_word(&words) {
+    if DICTIONARY && is_word(&words) {
         menu = menu.item(look_up_item(words.clone(), window.mouse_position()));
     }
     let find: Run = {
@@ -188,7 +188,7 @@ impl Reader {
         let (has_files, icons) = (entry.files.iter().any(|file| !file.inline), entry.icons);
         Rc::new(move |menu, window, cx| {
             // The kit would cut it at half the window, with half of it out of sight.
-            let mut menu = menu.min_w(px(240.)).max_h(window.viewport_size().height * 0.8);
+            let mut menu = menu.min_w(px(240.)).max_h(ui::inside(window).height * 0.8);
             let item = |label: SharedString, icon: Icon, run: Run| item(label, icon, &reader, run);
             let answer = |how: Answer| -> Run { Rc::new(move |reader, window, cx| reader.answer_to(id, how, window, cx)) };
             menu = answers(menu, id, &chosen_words(window, cx), &reader).item(item(tr!("command.forward_file"), AppIcon::Paperclip.into(), answer(Answer::File))).item(item(
@@ -230,7 +230,7 @@ impl Reader {
                 .item(item(tr!("command.source"), AppIcon::Code.into(), Rc::new(move |reader, _, cx| reader.source_of(id, cx))));
             let whose = reader.clone();
             menu = menu.inner(AppIcon::Download, tr!("reader.save_message"), window, cx, move |mut menu, _, _| {
-                for kind in SaveAs::ALL {
+                for kind in SaveAs::here() {
                     let reader = whose.clone();
                     menu = menu.item(PopupMenuItem::new(kind.name()).on_click(move |_, window, cx| drop(reader.update(cx, |reader, cx| reader.save_message_as(id, kind, window, cx)))));
                 }

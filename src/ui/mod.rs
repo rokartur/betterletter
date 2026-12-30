@@ -55,7 +55,7 @@ use gpui_kit::base::{Transition, transition};
 use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::{ActiveTheme as _, Colorize as _, Icon, IconName, Sizable as _, Theme, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Colorize as _, Icon, IconName, Sizable as _, Theme, h_flex, v_flex, window_paddings};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -193,6 +193,18 @@ impl Tone {
 pub fn card(cx: &App) -> Div {
     let theme = cx.theme();
     v_flex().rounded(theme.radius_lg).border_1().border_color(theme.border).bg(theme.background).shadow(resting_shadow(cx))
+}
+
+/// The room a bar leaves at its right end: none beside the window's own buttons, which reach into the corner.
+pub fn bar_end(cx: &App) -> Pixels {
+    let buttons = cfg!(target_os = "linux") && cx.button_layout().is_none_or(|layout| layout.right.iter().any(Option::is_some));
+    if buttons { px(0.) } else { px(8.) }
+}
+
+/// How big the window looks. On Linux its viewport also holds the shadow around it.
+pub fn inside(window: &Window) -> Size<Pixels> {
+    let (whole, shadow) = (window.viewport_size(), window_paddings(window));
+    size(whole.width - shadow.left - shadow.right, whole.height - shadow.top - shadow.bottom)
 }
 
 /// Whether a text field has the keyboard, whose keys are letters then and no commands.

@@ -1,14 +1,15 @@
-//! The menu bar. macOS shows it at the top of the screen; elsewhere the keys and the palette do its work.
+//! The menu bar. macOS shows it at the top of the screen; elsewhere it is behind a button over the sidebar.
 
 use betterletter_core::{Color, Sort};
 use gpui_kit::component::input;
-use gpui_kit::{App, Global, Menu, MenuItem, OsAction, SystemMenuType};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::{App, Context, FocusHandle, Global, Menu, MenuItem, OsAction, OwnedMenuItem, SystemMenuType, Window};
 
 use crate::keys::*;
 use crate::post::Post;
 use crate::settings::{Column, Layout, Settings};
-use crate::tr;
 use crate::ui::mail_list::column_name;
+use crate::{here_or, tr};
 
 /// What the menus mark of the window in front.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,7 +78,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             .chain(Color::ALL.into_iter().map(|color| MenuItem::action(settings.flag_name(color), SetFlag(Some(color)))))
             .chain([MenuItem::separator(), MenuItem::action(tr!("list.unflag"), SetFlag(None))]),
     );
-    vec![
+    here(vec![
         Menu::new("BetterLetter").items([
             MenuItem::action(tr!("menu.about"), About),
             MenuItem::action(tr!("command.updates"), CheckForUpdates),
@@ -250,7 +251,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(tr!("command.preview"), TogglePreview),
         ]),
         Menu::new(tr!("menu.window")).items([
-            MenuItem::action(tr!("menu.minimize"), MinimizeWindow),
+            MenuItem::action(tr!(here_or("menu.minimize", "menu.minimize_here")), MinimizeWindow),
             MenuItem::action(tr!("menu.zoom"), ZoomWindow),
             MenuItem::separator(),
             MenuItem::action(tr!("command.main_window"), ShowMain),
@@ -263,14 +264,67 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action(tr!("command.report"), ReportProblem),
         ]),
-    ]
+    ])
+}
+
+/// What only a Mac can do has no place elsewhere, nor has a second line where it stood.
+fn here(mut menus: Vec<Menu>) -> Vec<Menu> {
+    if cfg!(target_os = "macos") {
+        return menus;
+    }
+    for menu in &mut menus {
+        let mut line = true;
+        menu.items.retain(|item| match item {
+            MenuItem::Separator => !std::mem::replace(&mut line, true),
+            MenuItem::SystemMenu(_) => false,
+            MenuItem::Action { action, .. } => {
+                let stays = is_here(&**action);
+                line &= !stays;
+                stays
+            }
+            MenuItem::Submenu(_) => {
+                line = false;
+                true
+            }
+        });
+    }
+    menus
+}
+
+/// The menu bar as one menu, for a button. Its commands go to what had the keyboard `before` the button was pressed.
+pub fn all(menu: PopupMenu, before: &FocusHandle, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+    let menus = cx.get_menus().unwrap_or_default();
+    fill(menu.action_context(before.clone()), before, &menus.into_iter().map(OwnedMenuItem::Submenu).collect::<Vec<_>>(), window, cx)
+}
+
+fn fill(menu: PopupMenu, before: &FocusHandle, items: &[OwnedMenuItem], window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+    items.iter().fold(menu.max_h(crate::ui::inside(window).height), |menu, item| match item {
+        OwnedMenuItem::Separator => menu.separator(),
+        OwnedMenuItem::SystemMenu(_) => menu,
+        OwnedMenuItem::Submenu(inside) => {
+            let (items, before) = (inside.items.clone(), before.clone());
+            menu.submenu(inside.name.clone(), window, cx, move |menu, window, cx| fill(menu.action_context(before.clone()), &before, &items, window, cx))
+        }
+        OwnedMenuItem::Action { name, action, checked, disabled, .. } => {
+            let off = *disabled || !window.is_action_available_in(&**action, before, cx);
+            menu.item(PopupMenuItem::new(name.clone()).action(action.boxed_clone()).checked(*checked).disabled(off))
+        }
+    })
 }
 
 #[cfg(target_os = "macos")]
-pub fn about() {
+pub fn about(_: &mut App) {
     let main = objc2_foundation::MainThreadMarker::new().expect("gpui runs on the main thread");
     objc2_app_kit::NSApplication::sharedApplication(main).orderFrontStandardAboutPanel(None);
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn about() {}
+pub fn about(cx: &mut App) {
+    use gpui_kit::component::WindowExt as _;
+    // The command may have come from that very window, which is in use until it is done with.
+    cx.defer(|cx| {
+        crate::windows::with_main(cx, |_, window, cx| {
+            window.open_alert_dialog(cx, |alert, _, cx| crate::ui::alert(alert, &tr!("app.name"), cx).description(tr!("menu.version", version = crate::update::CURRENT)));
+        });
+    });
+}

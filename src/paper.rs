@@ -122,7 +122,12 @@ pub fn rich(html: &str, path: &Path) -> Result<(), Error> {
 pub fn pdf(html: &str, path: &Path, window: &Window, cx: &mut App) -> Task<Result<(), Error>> {
     #[cfg(target_os = "macos")]
     return macos::run(html, Some(path.to_path_buf()), window, cx);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window;
+        crate::webkit::print(html, Some(path.to_path_buf()), cx)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (html, path, window, cx);
         Task::ready(Err(Error::Store(Reason::MacOnly.into())))
@@ -133,7 +138,12 @@ pub fn pdf(html: &str, path: &Path, window: &Window, cx: &mut App) -> Task<Resul
 pub fn print(html: &str, window: &Window, cx: &mut App) -> Task<Result<(), Error>> {
     #[cfg(target_os = "macos")]
     return macos::run(html, None, window, cx);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window;
+        crate::webkit::print(html, None, cx)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (html, window, cx);
         Task::ready(Err(Error::Store(Reason::MacOnly.into())))

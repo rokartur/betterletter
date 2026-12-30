@@ -10,7 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 
 pub use crypt::{Hash, Padding};
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) use crypt::{method, seal_key};
 
 use crate::asn1::Node;

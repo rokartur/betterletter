@@ -278,7 +278,7 @@ impl Worker {
         inner.queue(&mut draft, oauth::now())
     }
 
-    /// Runs an AppleScript the user chose, with the sender, the subject and the message as a file.
+    /// Runs a script the user chose, on a Mac an AppleScript and elsewhere any program, with the sender, the subject and the message as a file.
     fn run_script(&mut self, id: MessageId, script: &Path) -> Result<()> {
         let Some(message) = self.inner.store.message(id)? else { return Ok(()) };
         let raw = self.raw(id)?;
@@ -286,7 +286,13 @@ impl Worker {
         let file = self.inner.write_file(&PathBuf::from(id.to_string()).join("rule.eml"), &raw)?;
         let (inner, account, script) = (self.inner.clone(), self.account.id, script.to_path_buf());
         self.inner.spawn("script".into(), move || {
-            let run = std::process::Command::new("/usr/bin/osascript").arg(&script).arg(&message.from.email).arg(&message.subject).arg(&file).stdin(std::process::Stdio::null()).output();
+            #[cfg(target_os = "macos")]
+            let mut run = std::process::Command::new("/usr/bin/osascript");
+            #[cfg(target_os = "macos")]
+            run.arg(&script);
+            #[cfg(not(target_os = "macos"))]
+            let mut run = std::process::Command::new(&script);
+            let run = run.arg(&message.from.email).arg(&message.subject).arg(&file).stdin(std::process::Stdio::null()).output();
             let failure = match run {
                 Ok(done) if done.status.success() => return,
                 Ok(done) => String::from_utf8_lossy(&done.stderr).trim().to_string(),

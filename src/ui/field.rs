@@ -266,10 +266,13 @@ pub fn look_up_item(words: SharedString, at: gpui_kit::Point<Pixels>) -> PopupMe
     })
 }
 
-/// Whether these are words a dictionary may know, and there is one to ask.
+/// Whether there is a dictionary to ask.
+pub const DICTIONARY: bool = cfg!(target_os = "macos");
+
+/// Whether these are words a dictionary may know.
 pub fn is_word(words: &str) -> bool {
     let of_words = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '’' | '-');
-    cfg!(target_os = "macos") && words.len() <= WORD && words.chars().all(of_words) && words.chars().any(char::is_alphabetic) && words.split_whitespace().count() <= 4
+    words.len() <= WORD && words.chars().all(of_words) && words.chars().any(char::is_alphabetic) && words.split_whitespace().count() <= 4
 }
 
 /// Whether the pointer is on this part of a text. The field gives the nearest letter for every place in it, also for one
@@ -293,7 +296,7 @@ fn word<M: InputModeKind>(field: &InputBaseState<M>, pointer: Option<gpui_kit::P
     let words = words.trim();
     // The baseline is about a quarter of the line above its lower edge.
     let at = field.range_to_bounds(&range).map(|bounds| point(bounds.left(), bounds.bottom() - bounds.size.height * 0.25))?;
-    is_word(words).then(|| (words.to_string().into(), at))
+    (DICTIONARY && is_word(words)).then(|| (words.to_string().into(), at))
 }
 
 /// The word around a place in a text; empty between words.

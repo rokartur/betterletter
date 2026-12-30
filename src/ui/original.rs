@@ -28,6 +28,11 @@ struct Original {
 /// `pictures` lets those from the network come at once.
 pub fn open(engine: Engine, message: MessageId, subject: String, pictures: bool, cx: &mut App) {
     let title: SharedString = if subject.is_empty() { tr!("list.no_subject") } else { subject.into() };
+    // No web view goes into a window of Wayland, so there it has a window of GTK's.
+    #[cfg(target_os = "linux")]
+    if !cfg!(any(test, feature = "driver")) {
+        return crate::webkit::show(engine, message, title.to_string(), pictures, cx);
+    }
     let build = {
         let title = title.clone();
         move |window: &mut Window, cx: &mut App| {
@@ -94,7 +99,8 @@ impl Original {
     }
 }
 
-fn follow(address: &str, cx: &mut App) {
+/// Opens what a link in a message leads to.
+pub fn follow(address: &str, cx: &mut App) {
     if address.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
         let address = address.to_string();
         windows::with_main(cx, move |app, window, cx| app.open_link(&address, window, cx));
@@ -114,7 +120,7 @@ impl Render for Original {
             .size_full()
             .bg(theme.background)
             .on_action(|_: &keys::CloseWindow, window, _| window.remove_window())
-            .child(TitleBar::new().h(BAR).pr_2().border_0().bg(theme.background).child(h_flex().flex_1().min_w_0().gap_2().child(title).children(show)))
+            .child(TitleBar::new().h(BAR).pr(ui::bar_end(cx)).border_0().bg(theme.background).child(h_flex().flex_1().min_w_0().gap_2().child(title).children(show)))
             .children(self.failure.clone().map(|failure| div().px_4().pb_2().text_xs().text_color(theme.danger).child(failure)))
             .child(div().flex_1().min_h_0().w_full().children(self.view.clone()))
     }

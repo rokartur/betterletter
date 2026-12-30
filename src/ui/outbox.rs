@@ -280,7 +280,7 @@ impl Outbox {
     pub fn render_letter_bar(&self, cx: &mut Context<Outbox>) -> TitleBar {
         let shown = self.shown(cx).filter(|outgoing| outgoing.state != DraftState::Sending);
         let (id, waits) = (shown.map(|outgoing| outgoing.draft.id), shown.is_some_and(|outgoing| needs_network(outgoing, cx)));
-        let bar = TitleBar::new().h(BAR).pl_3().pr_2().border_0().bg(cx.theme().background);
+        let bar = TitleBar::new().h(BAR).pl_3().pr(ui::bar_end(cx)).border_0().bg(cx.theme().background);
         let Some(id) = id else { return bar };
         let edit = self
             .is_written(id, cx)

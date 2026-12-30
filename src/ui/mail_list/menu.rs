@@ -122,7 +122,7 @@ impl MailList {
         };
 
         // The kit would cut one this long at half the window.
-        let mut menu = menu.min_w(px(230.)).max_h(window.viewport_size().height);
+        let mut menu = menu.min_w(px(230.)).max_h(ui::inside(window).height);
         if alone && !draft {
             menu = menu
                 .item(ask(tr!("command.open"), AppIcon::PictureInPicture2.into(), Asking::Window))

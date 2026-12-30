@@ -6,7 +6,7 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, TITLE_BAR_HEIGHT, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -20,7 +20,7 @@ use crate::ui::icons::{AppIcon, filled};
 use crate::ui::mail_list::Asking;
 use crate::ui::mail_list::menu::{flags, reminders};
 use crate::ui::{self, BAR, EmptyState, Submenu as _, Variant, flag_color};
-use crate::{dates, keys, tr};
+use crate::{dates, keys, share, tr};
 
 /// Threads longer than this hide their middle.
 const LONG: usize = 6;
@@ -39,12 +39,27 @@ fn command(id: &'static str, icon: Icon, name: SharedString, action: Box<dyn Act
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }
 
+/// What the window's own buttons take of the bar: on Linux always, on macOS only where no other pane is under them.
+fn window_buttons(alone: bool, cx: &App) -> Pixels {
+    if cfg!(target_os = "linux") {
+        let shown = cx.button_layout().map_or(3, |layout| layout.left.iter().chain(&layout.right).flatten().count());
+        TITLE_BAR_HEIGHT * shown as f32
+    } else if alone {
+        px(68.)
+    } else {
+        px(0.)
+    }
+}
+
 impl Reader {
-    /// Takes the width the pane has now.
-    pub fn fit(&mut self, room: Pixels, cx: &mut Context<Reader>) {
-        if self.room != room {
-            self.room = room;
-            cx.notify();
+    /// Takes the width the pane has now. Every update while the window draws has the whole pane drawn anew, so there is
+    /// one only for a new width.
+    pub fn fit(reader: &Entity<Reader>, room: Pixels, cx: &mut App) {
+        if reader.read(cx).room != room {
+            reader.update(cx, |reader, cx| {
+                reader.room = room;
+                cx.notify();
+            });
         }
     }
 
@@ -52,37 +67,45 @@ impl Reader {
         self.room < NARROW
     }
 
-    /// The role of the folder the chosen conversation is in.
+    /// The role of the folder the chosen conversation is in. The bar asks on every frame, so the store is left alone.
     fn role(&self, cx: &App) -> Option<Purpose> {
-        let message = self.chosen.first()?.messages.last()?;
-        self.post.read(cx).folder_of_message(*message)?.role
+        let chosen = self.chosen.first()?;
+        let message = chosen.messages.last()?;
+        let folder = self.entries.iter().find(|entry| entry.message.id == *message).map_or(chosen.folder, |entry| entry.message.folder);
+        self.post.read(cx).folder(folder)?.role
     }
 
     /// The pane's top bar: what can be done to the conversation, then the answers. With `alone` no other pane keeps it
-    /// away from the window's own buttons.
-    pub fn render_bar(&self, alone: bool, cx: &mut Context<Reader>) -> TitleBar {
-        let bar = TitleBar::new().h(BAR).pr_2().when(!alone, |bar| bar.pl_3()).border_0().bg(cx.theme().background);
-        if self.writing {
-            return bar.children(self.composer().map(|composer| composer.update(cx, |composer, cx| composer.render_bar(cx).into_any_element())));
+    /// away from the window's own buttons. It only reads the reader, for the reason `fit` gives.
+    pub fn render_bar(reader: &Entity<Reader>, alone: bool, cx: &mut App) -> TitleBar {
+        let bar = TitleBar::new().h(BAR).pr(ui::bar_end(cx)).when(!alone, |bar| bar.pl_3()).border_0().bg(cx.theme().background);
+        let this = reader.read(cx);
+        if this.writing {
+            let composer = this.composer().cloned();
+            return bar.children(composer.map(|composer| composer.update(cx, |composer, cx| composer.render_bar(cx).into_any_element())));
         }
-        let none = self.chosen.is_empty();
-        let role = self.role(cx);
-        let any = |test: fn(&betterletter_core::Conversation) -> bool| self.chosen.iter().any(test);
-        let color = self.chosen.first().and_then(|conversation| conversation.color);
-        let muted = !none && self.chosen.iter().all(|conversation| conversation.muted);
-        let set = self.chosen.first().and_then(|conversation| conversation.remind);
+        let weak = reader.downgrade();
+        let none = this.chosen.is_empty();
+        let role = this.role(cx);
+        let any = |test: fn(&betterletter_core::Conversation) -> bool| this.chosen.iter().any(test);
+        let color = this.chosen.first().and_then(|conversation| conversation.color);
+        let muted = !none && this.chosen.iter().all(|conversation| conversation.muted);
+        let set = this.chosen.first().and_then(|conversation| conversation.remind);
         let shelf = match role {
             Some(Purpose::Archive | Purpose::All | Purpose::Trash | Purpose::Junk) => {
                 let name = if role == Some(Purpose::Junk) { tr!("list.not_junk") } else { tr!("list.to_inbox") };
-                ui::icon_button("to-inbox", Variant::Ghost, IconName::Inbox, name).on_click(cx.listener(|this, _, _, cx| this.act(Act::Inbox, cx)))
+                ui::icon_button("to-inbox", Variant::Ghost, IconName::Inbox, name).on_click({
+                    let reader = weak.clone();
+                    move |_, _, cx| drop(reader.update(cx, |reader, cx| reader.act(Act::Inbox, cx)))
+                })
             }
             _ => command("archive", AppIcon::Archive.into(), tr!("command.archive"), Box::new(keys::Archive)),
         };
         let trash = if role == Some(Purpose::Trash) { tr!("list.delete") } else { tr!("command.trash") };
         // A click gives the colour used last, the arrow beside it lets the user pick another.
-        let reader = cx.weak_entity();
+        let reader = weak.clone();
         // In a narrow pane the first of these move into the menu: reminding, muting, moving and junk.
-        let lacking = (BUTTONS + if alone { px(68.) } else { px(0.) } - self.room).max(px(0.));
+        let lacking = (BUTTONS + window_buttons(alone, cx) - this.room).max(px(0.));
         let away = (lacking / BUTTON).ceil() as usize;
         let flag = h_flex()
             .child(
@@ -98,7 +121,7 @@ impl Reader {
                 let reader = reader.clone();
                 flags(menu.min_w(px(160.)), color, move |color, _, cx| drop(reader.update(cx, |reader, cx| reader.act(Act::Flag(color), cx))), cx)
             }));
-        let reader = cx.weak_entity();
+        let reader = weak;
         let times = move |menu: PopupMenu| {
             let (reader, other) = (reader.clone(), reader.clone());
             reminders(
@@ -122,7 +145,7 @@ impl Reader {
         });
         let (bell, mute) = if muted { (AppIcon::BellRing, tr!("list.unmute")) } else { (AppIcon::BellOff, tr!("list.mute")) };
         let junk = role != Some(Purpose::Junk);
-        let single = self.key().is_some() && self.aim().is_some();
+        let single = this.key().is_some() && this.aim().is_some();
         // What was only opened from a file can be put into a mailbox; before that there is nothing to change.
         let opened = role == Some(Purpose::Opened);
         let bar = bar.child(if opened {
@@ -162,7 +185,7 @@ impl Reader {
                     Anchor::TopRight,
                     move |menu, window, cx| {
                         let item = |name: SharedString, icon: Icon, action: Box<dyn Action>| PopupMenuItem::new(name).icon(ui::in_menu(icon)).action(action);
-                        let mut menu = menu.min_w(px(240.)).max_h(window.viewport_size().height);
+                        let mut menu = menu.min_w(px(240.)).max_h(ui::inside(window).height);
                         if away >= 4 && junk && !opened {
                             menu = menu.item(item(tr!("command.junk"), AppIcon::OctagonAlert.into(), Box::new(keys::Junk)));
                         }
@@ -179,7 +202,8 @@ impl Reader {
                         if !single {
                             return menu;
                         }
-                        menu.item(item(tr!("command.open"), AppIcon::PictureInPicture2.into(), Box::new(keys::OpenInWindow)))
+                        menu = menu
+                            .item(item(tr!("command.open"), AppIcon::PictureInPicture2.into(), Box::new(keys::OpenInWindow)))
                             .item(item(tr!("command.expand_all"), IconName::ChevronsUpDown.into(), Box::new(keys::ExpandAll)))
                             .item(item(tr!("command.collapse_all"), AppIcon::ChevronsDownUp.into(), Box::new(keys::CollapseAll)))
                             .item(item(tr!("command.pictures"), AppIcon::Image.into(), Box::new(keys::ShowPictures)))
@@ -188,9 +212,11 @@ impl Reader {
                             .item(item(tr!("command.forward_file"), AppIcon::Paperclip.into(), Box::new(keys::ForwardAsFile)))
                             .separator()
                             .item(item(tr!("command.save_message"), AppIcon::Download.into(), Box::new(keys::SaveMessage)))
-                            .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)))
-                            .item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)))
-                            .item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
+                            .item(item(tr!("command.export_pdf"), AppIcon::FileDown.into(), Box::new(keys::ExportPdf)));
+                        if share::HERE {
+                            menu = menu.item(item(tr!("command.share"), AppIcon::Share.into(), Box::new(keys::ShareConversation)));
+                        }
+                        menu.item(item(tr!("command.print"), AppIcon::Printer.into(), Box::new(keys::PrintConversation)))
                             .item(item(tr!("command.original"), AppIcon::AppWindow.into(), Box::new(keys::ShowOriginal)))
                             .item(item(tr!("command.source"), AppIcon::Code.into(), Box::new(keys::ShowSource)))
                     },

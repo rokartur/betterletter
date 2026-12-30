@@ -16,7 +16,7 @@ pub trait Secrets: Send + Sync {
 #[cfg(target_os = "macos")]
 pub struct Keychain;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const SERVICE: &str = "BetterLetter";
 
 /// `errSecItemNotFound`.
@@ -42,6 +42,41 @@ impl Secrets for Keychain {
             Err(error) if error.code() != NOT_FOUND => Err(Error::Store(Reason::Keychain(error.to_string()).into())),
             _ => Ok(()),
         }
+    }
+}
+
+/// The Secret Service of the desktop (KWallet, GNOME Keyring, KeePassXC), one item per account under the service
+/// `BetterLetter`. A locked one asks the user to open it, and each call waits for that, so none belongs on the UI's thread.
+#[cfg(target_os = "linux")]
+pub struct Keychain;
+
+#[cfg(target_os = "linux")]
+impl Keychain {
+    fn with<T>(run: impl AsyncFnOnce(oo7::Keyring) -> oo7::Result<T>) -> Result<T> {
+        async_io::block_on(async {
+            let keyring = oo7::Keyring::host().await?;
+            keyring.unlock().await?;
+            run(keyring).await
+        })
+        .map_err(|error: oo7::Error| Error::Store(Reason::Keychain(error.to_string()).into()))
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Secrets for Keychain {
+    fn get(&self, key: &str) -> Result<Option<String>> {
+        Keychain::with(async |keyring| match keyring.search_items(&[("service", SERVICE), ("account", key)]).await?.first() {
+            Some(item) => Ok(String::from_utf8(item.secret().await?.to_vec()).ok()),
+            None => Ok(None),
+        })
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<()> {
+        Keychain::with(async |keyring| keyring.create_item(&format!("{SERVICE}: {key}"), &[("service", SERVICE), ("account", key)], value, true).await)
+    }
+
+    fn remove(&self, key: &str) -> Result<()> {
+        Keychain::with(async |keyring| keyring.delete(&[("service", SERVICE), ("account", key)]).await)
     }
 }
 
@@ -122,6 +157,21 @@ impl Secrets for File {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a Secret Service, so it runs only where asked to: on a bus of its own, never on the user's.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "writes to the keychain of the session it runs in"]
+    fn the_keychain_keeps_replaces_and_forgets() {
+        let key = "betterletter-test@example.com";
+        assert_eq!(Keychain.get(key), Ok(None));
+        Keychain.set(key, "first").unwrap();
+        Keychain.set(key, "zażółć").unwrap();
+        assert_eq!(Keychain.get(key), Ok(Some("zażółć".into())));
+        Keychain.remove(key).unwrap();
+        Keychain.remove(key).unwrap();
+        assert_eq!(Keychain.get(key), Ok(None));
+    }
 
     #[test]
     fn a_file_of_secrets_is_its_owners_alone() {

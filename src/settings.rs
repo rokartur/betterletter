@@ -388,7 +388,7 @@ impl Default for Settings {
             icon: crate::ui::icons::LOOKS[0].0.into(),
             engine: Options::default(),
             notify: Notify::default(),
-            sound: "Pop".into(),
+            sound: crate::notify::ARRIVED.into(),
             sounds: true,
             badge: Badge::default(),
             downloads: None,
@@ -591,13 +591,7 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     cx.set_global(settings);
     cx.refresh_windows();
     if looks {
-        // Later: the window the change comes from is still in use.
-        cx.defer(|cx| {
-            crate::ui::theme::renew(cx);
-            for window in cx.windows() {
-                let _ = window.update(cx, |_, window, cx| crate::ui::theme::apply_mode(window, cx));
-            }
-        });
+        crate::ui::theme::renew_everywhere(cx);
     }
 }
 

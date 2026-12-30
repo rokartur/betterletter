@@ -222,7 +222,9 @@ impl Reader {
                 menu
             });
         }
-        menu = menu.item(item(tr!("file.look"), IconName::Eye.into(), |reader, file, window, cx| reader.want(file, Want::Look, window, cx)));
+        if window.can_preview_files() {
+            menu = menu.item(item(tr!("file.look"), IconName::Eye.into(), |reader, file, window, cx| reader.want(file, Want::Look, window, cx)));
+        }
         if can_mark_up(&file.mime) {
             menu = menu.item(item(tr!("file.mark_up_reply"), AppIcon::PenTool.into(), |reader, file, window, cx| reader.want(file, Want::MarkUp, window, cx)));
         }

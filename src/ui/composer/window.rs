@@ -40,7 +40,7 @@ impl Render for ComposerWindow {
             .size_full()
             .bg(cx.theme().background)
             .on_action(|_: &keys::CloseWindow, window, _| window.remove_window())
-            .child(TitleBar::new().h(ui::BAR).pr_2().border_0().bg(cx.theme().background).child(bar))
+            .child(TitleBar::new().h(ui::BAR).pr(ui::bar_end(cx)).border_0().bg(cx.theme().background).child(bar))
             .child(div().flex_1().min_h_0().child(self.composer.clone()))
     }
 }

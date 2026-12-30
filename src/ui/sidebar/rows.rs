@@ -108,7 +108,7 @@ impl Heading {
         match self {
             Heading::Favourites => (tr!("sidebar.favourites"), Some(Fold::new("favourites", false, cx))),
             Heading::Smart => (tr!("sidebar.smart"), Some(Fold::new("smart", false, cx))),
-            Heading::Local => (tr!("place.local"), Some(Fold::new("local", false, cx))),
+            Heading::Local => (tr!(crate::here_or("place.local", "place.local_here")), Some(Fold::new("local", false, cx))),
             Heading::Account { id, name } => (name.clone(), Some(Fold::new(format!("account-{id}"), false, cx))),
             Heading::Folders => (tr!("sidebar.folders"), None),
         }
