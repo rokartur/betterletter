@@ -17,6 +17,8 @@ pub const RULE: &str = if cfg!(target_os = "macos") { "Glass" } else { "message"
 /// newer post of the same tag takes the place of an older one.
 pub fn post(tag: String, title: String, body: String, actions: Vec<(&'static str, SharedString)>, cx: &App) {
     request_badges();
+    // The desktops of Linux read markup in the body: a mail could put a link of its own there, and `Q&A <draft>` would break.
+    let body = if cfg!(target_os = "linux") { betterletter_core::html::escape(&body) } else { body };
     let actions = actions.into_iter().map(|(id, label)| SystemNotificationAction { id: id.into(), label }).collect();
     cx.show_system_notification(SystemNotification { tag: SharedString::from(tag), title: title.into(), body: body.into(), actions });
 }
@@ -190,5 +192,19 @@ pub fn bounce(_: &mut App) {
 pub fn bounce(cx: &mut App) {
     if !cfg!(feature = "driver") {
         crate::windows::in_main(cx, |_, window, _| window.request_attention());
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    #[gpui_kit::test]
+    fn a_mail_puts_no_markup_into_a_notification(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_app_identity("id", "BetterLetter");
+            super::post("1".into(), "Ola".into(), "Q&A <a href=\"https://evil.example\">x</a>".into(), Vec::new(), cx);
+        });
+        assert_eq!(cx.shown_system_notifications()[0].body, "Q&amp;A &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;");
     }
 }
