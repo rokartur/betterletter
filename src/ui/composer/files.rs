@@ -18,7 +18,7 @@ use crate::settings::Settings;
 use crate::ui::icons::AppIcon;
 use crate::ui::motion::{self, Reveal};
 use crate::ui::{self, Variant};
-use crate::{files, tr};
+use crate::{files, share, tr};
 
 /// Most servers turn larger messages away.
 const HEAVY: u64 = 25_000_000;
@@ -451,8 +451,7 @@ fn shrinks(file: &Attached) -> bool {
 
 /// The picture no longer than `edge` on its longer side. None when it is that small already.
 fn smaller(engine: &Engine, file: &Attached, edge: u32) -> Option<Attached> {
-    let folder = std::env::temp_dir().join(format!("betterletter-{}-{:x}", std::process::id(), file.size));
-    std::fs::create_dir_all(&folder).ok()?;
+    let folder = share::folder().ok()?;
     let to = folder.join(&file.name);
     let made = shrink(&file.path, &to, edge).then(|| engine.attach(&to).ok()).flatten();
     let _ = std::fs::remove_dir_all(&folder);

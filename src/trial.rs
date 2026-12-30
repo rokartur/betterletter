@@ -811,9 +811,10 @@ fn mail_dragged_out_of_the_window_becomes_a_file(cx: &mut TestAppContext) {
     app.deliver("out", "Helena Maj <helena@pracowniamaj.example>", &subject, "Sa u portiera.");
     let from = app.line(&subject).center();
     app.drag(from, point(px(-30.), from.y));
-    let made = std::fs::read_dir(std::env::temp_dir().join("betterletter-share"))
+    let made = std::fs::read_dir(std::env::temp_dir())
         .unwrap()
         .flatten()
+        .filter(|folder| folder.file_name().to_string_lossy().starts_with("betterletter-share-"))
         .map(|folder| folder.path().join(format!("{}.eml", subject.replace([':', '/'], "-"))))
         .find(|path| path.exists());
     let made = made.expect("a file named by the subject");
