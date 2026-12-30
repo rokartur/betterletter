@@ -13,10 +13,15 @@ cd "$(dirname "$0")/.."
 id=com.rokartur.BetterLetter
 root=${DESTDIR:-}$prefix
 # A panic names its source file, and the folders of whoever built the app would go along.
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~ --remap-path-prefix=$(pwd -P)=betterletter"
+# Encoded, for RUSTFLAGS falls apart at a space in either of them.
+read -ra flags <<< "${RUSTFLAGS:-}"
+flags+=("--remap-path-prefix=$HOME=~" "--remap-path-prefix=$(pwd -P)=betterletter")
+CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; printf %s "${flags[*]}")
+export CARGO_ENCODED_RUSTFLAGS
 
-cargo build --release --locked
 target=${CARGO_TARGET_DIR:-target}
+# Named outright, for the user's own cargo configuration may have another place.
+cargo build --release --locked --target-dir "$target"
 install -Dm755 "$target/release/betterletter" "$root/bin/betterletter"
 install -Dm644 "linux/$id.desktop" "$root/share/applications/$id.desktop"
 install -Dm644 "linux/$id.svg" "$root/share/icons/hicolor/scalable/apps/$id.svg"
