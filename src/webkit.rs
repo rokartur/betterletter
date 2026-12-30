@@ -376,7 +376,8 @@ fn original(engine: Engine, message: MessageId, title: &str, pictures: bool, but
         if closes {
             window.close();
         }
-        glib::Propagation::from(!closes)
+        // What closes nothing goes on to the page, which scrolls and copies by its own keys.
+        if closes { glib::Propagation::Stop } else { glib::Propagation::Proceed }
     });
     window.connect_destroy(move |_| _ = SHOWN.with_borrow_mut(|shown| shown.remove(&message)));
     view.grab_focus();
@@ -409,8 +410,13 @@ pub fn print(html: &str, to: Option<PathBuf>, cx: &mut App) -> Task<Result<(), E
 fn lay_out(html: &str, to: Option<PathBuf>, done: async_channel::Sender<bool>) {
     let view = view(None);
     let died = done.clone();
-    view.connect_web_process_terminated(move |_, _| _ = died.try_send(false));
     let waiting = Rc::new(Cell::new(Some((view.clone(), to, done))));
+    let gone = waiting.clone();
+    view.connect_web_process_terminated(move |_, _| {
+        // Else the print dialog would still open once `PATIENCE` ends, for a page that is no more.
+        gone.take();
+        let _ = died.try_send(false);
+    });
     let go = move || {
         if let Some((view, to, done)) = waiting.take() {
             put_on_paper(view, to, done);
