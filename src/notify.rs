@@ -2,9 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use gpui_kit::{App, SharedString, SystemNotification, SystemNotificationAction};
+use gpui_kit::{App, SharedString};
 
 use crate::settings::Settings;
+
+#[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+mod linux;
 
 /// What the sending of a message sounds like, and a failure.
 const SENT: &str = if cfg!(target_os = "macos") { "Submarine" } else { "complete" };
@@ -13,14 +16,52 @@ const FAILED: &str = if cfg!(target_os = "macos") { "Sosumi" } else { "dialog-er
 pub const ARRIVED: &str = if cfg!(target_os = "macos") { "Pop" } else { "message-new-instant" };
 pub const RULE: &str = if cfg!(target_os = "macos") { "Glass" } else { "message" };
 
-/// Posts `title` and `body`; `tag` comes back with a click on it or on one of `actions`, each an id and its label. A
-/// newer post of the same tag takes the place of an older one.
-pub fn post(tag: String, title: String, body: String, actions: Vec<(&'static str, SharedString)>, cx: &App) {
+/// A notification about mail.
+pub struct Note {
+    /// Comes back with a click on it or on one of `actions`. A newer one of the same tag takes the place of an older one.
+    pub tag: String,
+    pub title: String,
+    /// The first line under the title, and what follows it; either may be empty.
+    pub lead: String,
+    pub text: String,
+    /// The name of the person it comes from.
+    #[cfg_attr(not(all(target_os = "linux", not(any(test, feature = "driver")))), expect(dead_code, reason = "only the desktops of Linux show it"))]
+    pub from: Option<String>,
+    /// The address it came to, where the user has several.
+    #[cfg_attr(not(all(target_os = "linux", not(any(test, feature = "driver")))), expect(dead_code, reason = "only the desktops of Linux show it"))]
+    pub account: Option<String>,
+    /// Each an id and its label.
+    pub actions: Vec<(&'static str, SharedString)>,
+}
+
+#[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+pub use linux::{listen, post, shown, take_back};
+
+#[cfg(not(all(target_os = "linux", not(any(test, feature = "driver")))))]
+pub fn post(note: Note, cx: &mut App) {
     request_badges();
+    let body = [note.lead, note.text].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n");
     // The desktops of Linux read markup in the body: a mail could put a link of its own there, and `Q&A <draft>` would break.
     let body = if cfg!(target_os = "linux") { betterletter_core::html::escape(&body) } else { body };
-    let actions = actions.into_iter().map(|(id, label)| SystemNotificationAction { id: id.into(), label }).collect();
-    cx.show_system_notification(SystemNotification { tag: SharedString::from(tag), title: title.into(), body: body.into(), actions });
+    let actions = note.actions.into_iter().map(|(id, label)| gpui_kit::SystemNotificationAction { id: id.into(), label }).collect();
+    cx.show_system_notification(gpui_kit::SystemNotification { tag: note.tag.into(), title: note.title.into(), body: body.into(), actions });
+}
+
+/// Calls `answered` with the tag of a notification and the button, or none for a click on the notification itself.
+#[cfg(not(all(target_os = "linux", not(any(test, feature = "driver")))))]
+pub fn listen(answered: fn(&str, Option<&str>, &mut App), cx: &mut App) {
+    cx.on_system_notification_response(move |response, cx| answered(&response.tag, response.action_id.as_deref(), cx));
+}
+
+/// `text` in one line of at most `most` characters, cut between two words if it can be.
+#[cfg(target_os = "linux")]
+#[cfg_attr(all(feature = "driver", not(test)), expect(dead_code, reason = "GPUI shows the notifications of the driver"))]
+fn shorten(text: &str, most: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some((end, _)) = text.char_indices().nth(most) else { return text };
+    let cut = &text[..end];
+    let cut = cut.rfind(' ').filter(|at| *at > end / 2).map_or(cut, |at| &cut[..at]);
+    format!("{}…", cut.trim_end_matches([' ', ',', '.', ':', ';']))
 }
 
 /// A message left.
@@ -92,6 +133,7 @@ pub fn request_badges() {
 }
 
 #[cfg(not(all(target_os = "macos", not(test))))]
+#[cfg_attr(all(target_os = "linux", not(any(test, feature = "driver"))), expect(dead_code, reason = "Linux posts through D-Bus directly"))]
 pub fn request_badges() {}
 
 #[cfg(all(target_os = "macos", not(any(test, feature = "driver"))))]
@@ -203,8 +245,15 @@ mod tests {
     fn a_mail_puts_no_markup_into_a_notification(cx: &mut TestAppContext) {
         cx.update(|cx| {
             cx.set_app_identity("id", "BetterLetter");
-            super::post("1".into(), "Ola".into(), "Q&A <a href=\"https://evil.example\">x</a>".into(), Vec::new(), cx);
+            super::post(super::Note { tag: "1".into(), title: "Ola".into(), lead: String::new(), text: "Q&A <a href=\"https://evil.example\">x</a>".into(), from: None, account: None, actions: Vec::new() }, cx);
         });
         assert_eq!(cx.shown_system_notifications()[0].body, "Q&amp;A &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;");
+    }
+
+    #[test]
+    fn a_long_text_ends_between_two_words() {
+        assert_eq!(super::shorten(" Do\n jutra ", 20), "Do jutra");
+        assert_eq!(super::shorten("Zażółć gęślą, jaźń", 14), "Zażółć gęślą…");
+        assert_eq!(super::shorten("Zażółćgęślą", 6), "Zażółć…");
     }
 }

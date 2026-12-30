@@ -852,6 +852,7 @@ dependencies = [
  "url",
  "webkit2gtk",
  "wry",
+ "zbus 5.19.1",
 ]
 
 [[package]]

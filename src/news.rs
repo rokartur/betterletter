@@ -7,6 +7,7 @@ use gpui_kit::{App, Entity};
 use rust_i18n::t;
 
 use crate::acts::Act;
+use crate::notify::Note;
 use crate::post::{self, Post};
 use crate::settings::{Badge, Discard, Notify, Settings};
 use crate::{downloads, notify, tr, windows};
@@ -28,7 +29,8 @@ pub fn follow(post: &Entity<Post>, cx: &mut App) {
         }
         Event::Reminded(ids) => {
             for message in messages(&post, ids, cx) {
-                notify::post(format!("{TAG}{}", message.id), t!("news.reminder", name = message.from.display()).to_string(), text(&message), actions(cx), cx);
+                let title = t!("news.reminder", name = message.from.display()).to_string();
+                notify::post(note(&message, title, cx), cx);
             }
             notify::play(&cx.global::<Settings>().sound);
         }
@@ -39,24 +41,40 @@ pub fn follow(post: &Entity<Post>, cx: &mut App) {
     cx.observe(post, |post, cx| count(&post, cx)).detach();
     let counted = post.clone();
     cx.observe_global::<Settings>(move |cx| count(&counted, cx)).detach();
-    cx.on_system_notification_response(|response, cx| {
-        let Some(id) = response.tag.strip_prefix(TAG).and_then(|id| id.parse::<MessageId>().ok()) else {
-            return windows::with_main(cx, |_, _, _| {});
-        };
-        match response.action_id.as_deref() {
-            Some("reply") => windows::with_main(cx, move |betterletter, window, cx| betterletter.answer_message(id, window, cx)),
-            Some("read") => without_window(id, cx, |post, cx| post.read(cx).engine.change(&[id], Change::Add(Flags::SEEN)).map(|_| ())),
-            Some("discard") => without_window(id, cx, |post, cx| {
-                let role = if Act::discard(cx) == Act::Archive { Role::Archive } else { Role::Trash };
-                post.read(cx).engine.shelve(&[id], role)?;
-                if role == Role::Trash {
-                    downloads::deleted(&[id], cx);
-                }
-                Ok(())
-            }),
-            _ => windows::with_main(cx, move |betterletter, window, cx| betterletter.open_message(id, window, cx)),
+    #[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+    cx.observe(post, |post, cx| settle(&post, cx)).detach();
+    notify::listen(answered, cx);
+}
+
+/// Takes back what tells of mail the user has seen by now, here or on another computer.
+#[cfg(all(target_os = "linux", not(any(test, feature = "driver"))))]
+fn settle(post: &Entity<Post>, cx: &mut App) {
+    for tag in notify::shown(cx) {
+        let Some(id) = tag.strip_prefix(TAG).and_then(|id| id.parse::<MessageId>().ok()) else { continue };
+        let message = post.read(cx).engine.store().message(id);
+        if message.is_ok_and(|message| message.is_none_or(|message| message.flags.has(Flags::SEEN) && message.raised.is_none())) {
+            notify::take_back(&tag, cx);
         }
-    });
+    }
+}
+
+fn answered(tag: &str, action: Option<&str>, cx: &mut App) {
+    let Some(id) = tag.strip_prefix(TAG).and_then(|id| id.parse::<MessageId>().ok()) else {
+        return windows::with_main(cx, |_, _, _| {});
+    };
+    match action {
+        Some("reply") => windows::with_main(cx, move |betterletter, window, cx| betterletter.answer_message(id, window, cx)),
+        Some("read") => without_window(id, cx, |post, cx| post.read(cx).engine.change(&[id], Change::Add(Flags::SEEN)).map(|_| ())),
+        Some("discard") => without_window(id, cx, |post, cx| {
+            let role = if Act::discard(cx) == Act::Archive { Role::Archive } else { Role::Trash };
+            post.read(cx).engine.shelve(&[id], role)?;
+            if role == Role::Trash {
+                downloads::deleted(&[id], cx);
+            }
+            Ok(())
+        }),
+        _ => windows::with_main(cx, move |betterletter, window, cx| betterletter.open_message(id, window, cx)),
+    }
 }
 
 /// What a button on a notification does needs no window, and must not bring one up.
@@ -94,7 +112,7 @@ fn wanted(message: &Message, notify: Notify, store: &Store) -> bool {
     }
 }
 
-fn arrived(post: &Entity<Post>, ids: &[MessageId], cx: &App) {
+fn arrived(post: &Entity<Post>, ids: &[MessageId], cx: &mut App) {
     let notify = cx.global::<Settings>().notify;
     let mut messages = messages(post, ids, cx);
     messages.retain(|message| wanted(message, notify, post.read(cx).engine.store()));
@@ -104,9 +122,18 @@ fn arrived(post: &Entity<Post>, ids: &[MessageId], cx: &App) {
     }
 }
 
-fn text(message: &Message) -> String {
-    let (subject, start) = (post::subject_of(&message.subject, message.seal), post::start_of(&message.snippet, message.seal));
-    if start.is_empty() { subject.to_string() } else { format!("{subject}\n{start}") }
+fn note(message: &Message, title: String, cx: &App) -> Note {
+    let accounts = &Post::of(cx).read(cx).accounts;
+    let account = accounts.iter().find(|account| accounts.len() > 1 && account.id == message.account).map(|account| account.email.clone());
+    Note {
+        tag: format!("{TAG}{}", message.id),
+        title,
+        lead: post::subject_of(&message.subject, message.seal).to_string(),
+        text: post::start_of(&message.snippet, message.seal).to_string(),
+        from: Some(message.from.display().to_string()),
+        account,
+        actions: actions(cx),
+    }
 }
 
 fn actions(cx: &App) -> Vec<(&'static str, gpui_kit::SharedString)> {
@@ -114,7 +141,7 @@ fn actions(cx: &App) -> Vec<(&'static str, gpui_kit::SharedString)> {
     vec![("reply", tr!("command.reply")), ("read", tr!("list.mark_read")), ("discard", discard)]
 }
 
-fn tell(messages: &[Message], cx: &App) {
+fn tell(messages: &[Message], cx: &mut App) {
     let Some(newest) = messages.iter().max_by_key(|message| message.date) else { return };
     if messages.len() > FEW {
         let names = messages.iter().map(|message| message.from.short().to_string()).fold(Vec::new(), |mut names, name| {
@@ -124,9 +151,10 @@ fn tell(messages: &[Message], cx: &App) {
             names
         });
         let body = names.iter().take(FEW).cloned().collect::<Vec<_>>().join(", ");
-        return notify::post(format!("{TAG}{}", newest.id), t!("news.several", count = messages.len()).to_string(), body, Vec::new(), cx);
+        let title = t!("news.several", count = messages.len()).to_string();
+        return notify::post(Note { tag: format!("{TAG}{}", newest.id), title, lead: String::new(), text: body, from: None, account: None, actions: Vec::new() }, cx);
     }
     for message in messages {
-        notify::post(format!("{TAG}{}", message.id), message.from.display().to_string(), text(message), actions(cx), cx);
+        notify::post(note(message, message.from.display().to_string(), cx), cx);
     }
 }
