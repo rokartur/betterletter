@@ -39,6 +39,7 @@ impl Looks {
 }
 
 /// What a page tells the app.
+#[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "there are no pages here to say it"))]
 pub enum Said {
     /// How high it is, and how wide it has to be when that is more than it has; in its own pixels.
     Size {
@@ -70,6 +71,7 @@ pub enum Said {
 }
 
 /// The whole document. `load` comes back in everything its script says.
+#[cfg(any(test, target_os = "macos"))]
 fn document(page: &Page, looks: &Looks, load: u32) -> String {
     use gpui_kit::component::Colorize as _;
     let fit = looks.fit(page);
