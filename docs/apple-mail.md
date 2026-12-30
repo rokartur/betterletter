@@ -46,7 +46,7 @@ The list follows Apple's user guide for Mail on macOS 27. `x` is done and tried 
 - [x] Find words in the open conversation, folded messages and quotes included; next, previous, the selected text
 - [x] Bigger and smaller text
 - [x] All headers, raw source, plain text alternative; headers of one's own choice
-- [x] A message in the design its writer gave it, in a window of its own (Mail shows that at once; the reader here shows the text and the pictures)
+- [x] A message in the design its writer gave it, in the conversation and in a window of its own
 - [x] Remote content blocked until allowed, once or for a sender
 - [x] Attachments: open, open with, Quick Look, save, save all, drag out; pictures in place or as icons (Quick Look's panel and a drag to the Finder only against a stand-in for the system)
 - [x] Remove attachments from a message

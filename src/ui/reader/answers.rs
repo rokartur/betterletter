@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 use betterletter_core::{Account, Address, BodyState, Draft, Error, File, Kind, Message, MessageId, Reason, compose, html};
-use gpui_kit::base::TextSelection;
 use gpui_kit::*;
 use rust_i18n::t;
 
@@ -107,7 +106,7 @@ impl Reader {
         }
         // Read before anything else can take the selection away.
         let selected = match std::mem::take(&mut self.words) {
-            words if words.is_empty() => TextSelection::selected_text(window, cx),
+            words if words.is_empty() => self.selected(window, cx),
             words => words.to_string(),
         };
         let post = self.post.read(cx);

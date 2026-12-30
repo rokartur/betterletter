@@ -17,6 +17,7 @@ pub mod mail_list;
 pub mod motion;
 pub mod original;
 pub mod outbox;
+pub mod page;
 pub mod palette;
 pub mod picture;
 pub mod reader;

@@ -19,4 +19,5 @@ in full, a blank is missing and hidden in the app.
 - [~] GNOME, X11, other distributions, aarch64
 - [ ] Updating itself; packages (rpm, deb, Flatpak): `scripts/install-linux.sh` takes `DESTDIR` for them
 - [ ] S/MIME, spell checking, the address book of the system, sharing, Quick Look, window tabs, date detection
+- [ ] The design of a message inside the conversation, which shows its text and pictures there
 - [ ] Formatted text through the clipboard, saving as RTF

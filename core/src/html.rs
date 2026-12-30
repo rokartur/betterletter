@@ -302,7 +302,7 @@ pub(crate) fn raw_attributes(text: &str) -> Vec<(String, &str)> {
 }
 
 pub(crate) fn unescape(text: &str) -> String {
-    text.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text.replace("&nbsp;", "\u{a0}").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }
 
 pub fn escape(text: &str) -> String {

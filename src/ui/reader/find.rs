@@ -90,6 +90,17 @@ impl Hits {
         self.list.get(self.at).filter(|hit| self.seeks && hit.spot == spot).map(|hit| hit.start)
     }
 
+    /// Whether the words stand in this part of a message, and which place of those there is the one at hand.
+    pub fn in_part(&self, message: MessageId, quote: bool) -> Option<Option<usize>> {
+        let part = |hit: &Hit| hit.spot.message == message && hit.spot.quote == quote;
+        self.list.iter().any(part).then(|| self.list.get(self.at).filter(|hit| part(hit)).map(|_| self.list[..self.at].iter().filter(|hit| part(hit)).count()))
+    }
+
+    /// Whether the place at hand still has to come into view.
+    pub fn seeks(&self) -> bool {
+        self.seeks
+    }
+
     pub fn drawn(&self) -> Rc<RefCell<HashMap<Spot, Bounds<Pixels>>>> {
         self.drawn.clone()
     }
@@ -98,7 +109,7 @@ impl Hits {
 impl Reader {
     /// Opens the bar for the words, or gives it the keyboard again; false when no conversation is here to look in.
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Reader>) -> bool {
-        let words = TextSelection::selected_text(window, cx);
+        let words = self.selected(window, cx);
         self.find_words(&words, window, cx)
     }
 

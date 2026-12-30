@@ -356,7 +356,7 @@ impl Reader {
         if let Some(at) = held.filter(|at| *at > 1) {
             self.scroll.scroll_to_top_of_item(at);
         }
-        if self.hold.is_some() && !self.entries.iter().any(|entry| entry.open && matches!(entry.text, Text::Reading | Text::No)) {
+        if self.hold.is_some() && !self.sheets.are_coming() && !self.entries.iter().any(|entry| entry.open && matches!(entry.text, Text::Reading | Text::No)) {
             let reader = cx.weak_entity();
             window.on_next_frame(move |_, cx| drop(reader.update(cx, |reader, _| reader.hold = None)));
         }

@@ -359,12 +359,19 @@ impl Reader {
                 return ui::patiently(("coming", id as u64), bars);
             }
         };
-        let text = div().px_4().pb_4().child(self.render_pieces("body", &shown.own, entry, cx));
+        let text = match self.render_sheet(entry, false, &shown.own, window, cx) {
+            Some(page) => page,
+            None => div().px_4().pb_4().child(self.render_pieces("body", &shown.own, entry, cx)).into_any_element(),
+        };
         let quote = (!shown.quote.is_empty()).then(|| {
             let open = entry.quoted;
             let unfolds = ui::motion::folding(("quote-opens", id as u64), open, window, cx);
             let quoted = (unfolds > 0.).then(|| {
-                let text = div().pt_3().text_color(theme.muted_foreground).child(self.render_pieces("quote", &shown.quote, entry, cx));
+                let text = match self.render_sheet(entry, true, &shown.quote, window, cx) {
+                    // It has edges of its own.
+                    Some(page) => div().pt_3().mx(px(-16.)).child(page),
+                    None => div().pt_3().text_color(theme.muted_foreground).child(self.render_pieces("quote", &shown.quote, entry, cx)),
+                };
                 ui::motion::Reveal::fading(("quote-fold", id as u64), unfolds, text)
             });
             v_flex()

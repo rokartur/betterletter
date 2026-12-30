@@ -10,15 +10,18 @@ mod invitation;
 mod menu;
 mod message;
 mod seals;
+mod sheet;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use betterletter_core::engine::{Engine, Event};
+use betterletter_core::page::{self, Page};
 use betterletter_core::store::{Change, Mark, Opened};
 use betterletter_core::{Address, AttachmentId, BodyState, Conversation, Draft, DraftId, DraftState, Error, File, Flags, Message, MessageId, Place, Role as Purpose, Seal, html, readable};
 use gpui_kit::base::ElementExt as _;
@@ -83,6 +86,9 @@ type Pieces = Vec<(u8, SharedString)>;
 struct Shown {
     own: Pieces,
     quote: Pieces,
+    /// The same in the design the writer gave it, where there is one.
+    own_page: Option<Arc<Page>>,
+    quote_page: Option<Arc<Page>>,
     /// Pictures from the network wait for the user.
     withheld: bool,
     /// They may come: the user or the settings allow it.
@@ -255,6 +261,7 @@ pub struct Reader {
     /// The bar that finds words, and where they are.
     finder: Entity<Find>,
     hits: find::Hits,
+    sheets: sheet::Sheets,
     /// The conversation on its way to another place.
     glide: Option<Glide>,
     /// How high the pane is; an answer takes a share of it.
@@ -334,6 +341,7 @@ impl Reader {
             leaving: None,
             finder,
             hits: find::Hits::default(),
+            sheets: sheet::Sheets::default(),
             glide: None,
             tall: Rc::new(Cell::new(px(0.))),
             over: None,
@@ -955,18 +963,27 @@ fn prepare(engine: &Engine, id: MessageId, asked: settings::Pictures, own: bool,
     // Somebody on the way may have put a picture around the words of an encrypted message, to be told what they are.
     let known = || Ok::<_, Error>(asked == settings::Pictures::Always || sender.trusted || asked == settings::Pictures::Known && (sender.known || store.knows(from)?));
     let pictures = own || message.seal != Seal::Encrypted && known()?;
-    let page = body.html.as_ref().filter(|_| !plain).map(|html| readable::readable(&html::clean(html).html, pictures)).filter(|page| !page.html.is_empty());
+    let page = body.html.as_ref().filter(|_| !plain).map(|html| {
+        let clean = html::clean(html);
+        let page = readable::readable(&clean.html, pictures);
+        let pages = page::pages(html, &clean, !page.quote.is_empty(), pictures);
+        (page, pages, clean)
+    });
+    let page = page.filter(|(page, ..)| !page.html.is_empty());
     let pieces = |html: &str| readable::levels(html).into_iter().map(|(depth, html)| (depth, SharedString::from(html))).collect::<Pieces>();
     let shown = match page {
-        Some(page) => {
+        Some((page, pages, clean)) => {
             // The pictures inside the text are fetched with it.
-            let within = |file: &&File| file.cid.as_ref().is_some_and(|cid| page.html.contains(cid.as_str()) || page.quote.contains(cid.as_str()));
+            let within = |file: &&File| file.cid.as_ref().is_some_and(|cid| clean.html.contains(cid.as_str()));
             wants.extend(files.iter().filter(|file| file.path.is_none()).filter(within).map(|file| file.id));
-            Shown { withheld: page.remote && !pictures, pictures, own: pieces(&page.html), quote: pieces(&page.quote), both: true, plain: false }
+            let remote = page.remote || [&pages.own, &pages.quote].into_iter().flatten().any(|page| page.remote);
+            let (own, quote) = (pieces(&page.html), pieces(&page.quote));
+            Shown { own, quote, own_page: pages.own.map(Arc::new), quote_page: pages.quote.map(Arc::new), withheld: remote && !pictures, pictures, both: true, plain: false }
         }
         None => {
             let (own, quote) = html::split_quote(body.text.trim_end());
-            Shown { own: pieces(&html::from_text(own)), quote: pieces(&html::from_text(quote.trim_end())), withheld: false, pictures, both: body.html.is_some(), plain: true }
+            let (own, quote) = (pieces(&html::from_text(own)), pieces(&html::from_text(quote.trim_end())));
+            Shown { own, quote, own_page: None, quote_page: None, withheld: false, pictures, both: body.html.is_some(), plain: true }
         }
     };
     // So are small ones beside it, to be looked at without a click.
@@ -984,6 +1001,7 @@ impl Render for Reader {
         self.go_on(window, cx);
         self.repaint(cx);
         self.hits.clear_drawn();
+        self.place_sheets(window, cx);
         // Without a conversation to look in the bar has nothing to say.
         let finder = (self.key().is_some() && !self.writing).then(|| self.finder.clone());
         let body = if self.writing {

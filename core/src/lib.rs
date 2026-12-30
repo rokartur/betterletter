@@ -27,6 +27,7 @@ pub mod mime;
 pub mod model;
 pub mod net;
 pub mod oauth;
+pub mod page;
 pub mod pop;
 pub mod provider;
 pub mod query;

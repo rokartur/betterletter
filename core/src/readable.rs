@@ -18,7 +18,7 @@ pub struct Readable {
 
 /// Elements nested deeper than this lie flat: a page made to exhaust the stack is no message.
 const DEEPEST: usize = 160;
-const VOID: [&str; 6] = ["area", "br", "col", "hr", "img", "wbr"];
+pub(crate) const VOID: [&str; 6] = ["area", "br", "col", "hr", "img", "wbr"];
 const INLINE: [&str; 38] = [
     "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "br", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img", "ins", "kbd", "mark", "nobr", "q", "s", "samp", "small", "span", "strike",
     "strong", "sub", "sup", "time", "tt", "u", "var", "wbr", "area", "map", "label",
@@ -84,7 +84,7 @@ pub fn levels(html: &str) -> Vec<(u8, String)> {
 pub(crate) struct Node {
     /// Empty for text.
     pub name: String,
-    attributes: Vec<(String, String)>,
+    pub attributes: Vec<(String, String)>,
     /// As it stands in the page, `&amp;` and all.
     pub text: String,
     pub children: Vec<usize>,
@@ -101,7 +101,7 @@ pub(crate) struct Tree {
     /// Classes and ids that the message's own styles hide.
     hidden: HashSet<String>,
     /// Those styles.
-    css: String,
+    pub css: String,
 }
 
 impl Tree {
@@ -194,7 +194,7 @@ impl Tree {
     }
 
     /// The address of a picture that is there to be seen.
-    fn picture(&self, at: usize) -> Option<&str> {
+    pub fn picture(&self, at: usize) -> Option<&str> {
         let small = |name: &str| self.get(at, name).map(str::to_string).or_else(|| self.style(at, name)).and_then(|value| pixels(&value)).is_some_and(|size| size <= SPECK);
         self.get(at, "src").filter(|_| !small("width") && !small("height"))
     }
@@ -278,7 +278,7 @@ impl Tree {
     }
 
     /// The rows of a table, without those of tables inside it.
-    fn rows(&self, table: usize) -> Vec<Vec<usize>> {
+    pub fn rows(&self, table: usize) -> Vec<Vec<usize>> {
         let mut rows = Vec::new();
         let mut next: Vec<usize> = self.nodes[table].children.iter().rev().copied().collect();
         while let Some(at) = next.pop() {
@@ -293,7 +293,7 @@ impl Tree {
     }
 
     /// Whether a table lines up facts, as a receipt or a timetable does, and is not there to place things on the page.
-    fn is_data(&self, rows: &[Vec<usize>]) -> bool {
+    pub fn is_data(&self, rows: &[Vec<usize>]) -> bool {
         let side_by_side = rows.iter().filter(|cells| cells.iter().filter(|cell| self.nodes[**cell].full).count() >= 2).count();
         side_by_side >= 2 && rows.iter().flatten().all(|cell| !self.has_table(*cell) && self.text(*cell, 300).len() < 300 && !self.has_picture(*cell))
     }

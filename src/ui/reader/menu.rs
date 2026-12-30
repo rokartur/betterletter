@@ -5,7 +5,6 @@ use std::rc::Rc;
 
 use betterletter_core::store::Mark;
 use betterletter_core::{Account, Address, Flags, MessageId, Role as Purpose, compose};
-use gpui_kit::base::TextSelection;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, IconName};
@@ -40,8 +39,10 @@ fn copy_item(label: SharedString, words: SharedString) -> PopupMenuItem {
 }
 
 /// The words chosen in the window. A menu takes them with it, since the press on one of its items ends the choice.
-fn chosen_words(window: &mut Window, cx: &mut App) -> SharedString {
-    TextSelection::selected_text(window, cx).trim().to_string().into()
+fn chosen_words(reader: &WeakEntity<Reader>, window: &mut Window, cx: &mut App) -> SharedString {
+    let Some(reader) = reader.upgrade() else { return SharedString::default() };
+    let words = reader.update(cx, |reader, cx| reader.selected(window, cx));
+    words.trim().to_string().into()
 }
 
 fn act(id: MessageId, act: Act) -> Run {
@@ -171,7 +172,7 @@ impl Reader {
         if let Some(link) = link {
             return link_menu(menu, &link, reader, cx);
         }
-        let words = chosen_words(window, cx);
+        let words = chosen_words(reader, window, cx);
         if words.is_empty() { whole(menu, window, cx) } else { words_menu(menu, words, id, reader, window) }
     }
 
@@ -191,7 +192,7 @@ impl Reader {
             let mut menu = menu.min_w(px(240.)).max_h(ui::inside(window).height * 0.8);
             let item = |label: SharedString, icon: Icon, run: Run| item(label, icon, &reader, run);
             let answer = |how: Answer| -> Run { Rc::new(move |reader, window, cx| reader.answer_to(id, how, window, cx)) };
-            menu = answers(menu, id, &chosen_words(window, cx), &reader).item(item(tr!("command.forward_file"), AppIcon::Paperclip.into(), answer(Answer::File))).item(item(
+            menu = answers(menu, id, &chosen_words(&reader, window, cx), &reader).item(item(tr!("command.forward_file"), AppIcon::Paperclip.into(), answer(Answer::File))).item(item(
                 tr!("command.redirect"),
                 AppIcon::ArrowRightFromLine.into(),
                 answer(Answer::Redirect),
