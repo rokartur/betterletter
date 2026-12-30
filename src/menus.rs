@@ -1,8 +1,8 @@
 //! The menu bar. macOS shows it at the top of the screen; elsewhere it is behind a button over the sidebar.
 
 use betterletter_core::{Color, Sort};
+use gpui_kit::component::input;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{WindowExt as _, input};
 use gpui_kit::{App, Context, FocusHandle, Global, Menu, MenuItem, OsAction, OwnedMenuItem, SystemMenuType, Window};
 
 use crate::keys::*;
@@ -320,6 +320,7 @@ pub fn about(_: &mut App) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn about(cx: &mut App) {
+    use gpui_kit::component::WindowExt as _;
     // The command may have come from that very window, which is in use until it is done with.
     cx.defer(|cx| {
         crate::windows::with_main(cx, |_, window, cx| {
