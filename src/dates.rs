@@ -68,6 +68,8 @@ pub fn follow_system() {
 /// Whether the day comes before the month and hours go to 24, by the forms C has for a date and a time.
 #[cfg(target_os = "linux")]
 fn habits(date: &str, time: &str) -> (bool, bool) {
+    // `%Od` is `%d` in the digits of the language, as Odia has it.
+    let (date, time) = (date.replace("%O", "%"), time.replace("%O", "%"));
     let at = |parts: &[&str]| parts.iter().filter_map(|part| date.find(part)).min().unwrap_or(usize::MAX);
     let day_first = at(&["%d", "%e", "%-d"]) < at(&["%m", "%-m", "%b", "%B", "%D"]);
     (day_first, !["%r", "%I", "%-I", "%l"].iter().any(|part| time.contains(part)))
@@ -366,6 +368,7 @@ mod tests {
         assert_eq!(habits("%d.%m.%Y", "%T"), (true, true));
         assert_eq!(habits("%Y-%m-%d", "%H:%M:%S"), (false, true));
         assert_eq!(habits("%-d.%-m.%Y", "%I:%M:%S %p"), (true, false));
+        assert_eq!(habits("%Od-%Om-%Oy", "%OI:%OM:%OS %p"), (true, false));
     }
 
     #[test]
