@@ -210,7 +210,7 @@ fn draw_icon(program: &Path) -> Option<Arc<Image>> {
     Some(Arc::new(Image::from_bytes(gpui_kit::ImageFormat::Png, bytes.to_vec())))
 }
 
-// ponytail: only what programs install for every icon theme; a theme's own drawings would take GTK's lookup.
+// shortcut: only what programs install for every icon theme; a theme's own drawings would take GTK's lookup.
 #[cfg(target_os = "linux")]
 fn draw_icon(program: &Path) -> Option<Arc<Image>> {
     use gpui_kit::ImageFormat;
