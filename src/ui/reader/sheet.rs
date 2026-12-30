@@ -194,9 +194,11 @@ impl Reader {
         let hears = cx.spawn_in(window, async move |this, cx| {
             while let Ok(said) = ears.recv().await {
                 if this.update_in(cx, |this, window, cx| this.hear_sheet(id, said, window, cx)).is_err() {
-                    break;
+                    return;
                 }
             }
+            // There is nobody to draw it.
+            let _ = this.update_in(cx, |this, window, cx| this.hear_sheet(id, Said::Died, window, cx));
         });
         let mut sheet = Sheet {
             id,
@@ -278,6 +280,8 @@ impl Reader {
                 *self.sheets.deaths.entry(part).or_default() += 1;
                 self.sheets.here.remove(&part);
             }
+            #[cfg(target_os = "linux")]
+            Said::Drawn => {}
             // News of the page that was here before.
             _ => return,
         }
