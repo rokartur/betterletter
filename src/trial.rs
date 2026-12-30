@@ -57,9 +57,9 @@ impl Trial {
         let home = std::env::temp_dir().join(format!("betterletter-trial-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
-        // High enough for every line of the inbox.
+        // High enough for every line of the inbox, also on a day that puts more headings between them.
         let mut settings = Settings::read(&home);
-        settings.window = Some([0., 0., 1240., 1700.]);
+        settings.window = Some([0., 0., 1240., 2000.]);
         change(&mut settings);
         let (engine, news, servers) = demo::start(&home, &settings).unwrap();
         // The servers and the engine have threads of their own.
