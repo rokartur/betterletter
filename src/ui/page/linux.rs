@@ -178,10 +178,7 @@ impl View {
             shared.touches.clear();
             (shared.fresh, shared.over) = (false, Over::None);
         }
-        let Rgba { r, g, b, a } = cx.theme().selection.into();
-        let chosen = format!("<style>::selection{{background-color:rgba({:.0},{:.0},{:.0},{a})}}</style></head>", r * 255., g * 255., b * 255.);
-        let night = (looks.dark && fit == Fit::AsItIs).then(|| Page { css: by_night(&page.css), ..page.clone() });
-        let html = document(night.as_ref().unwrap_or(page), looks, self.load).replacen("</head>", &chosen, 1);
+        let html = document(&dressed(page, looks.dark && fit == Fit::AsItIs, cx.theme().selection), looks, self.load);
         let (id, load, Rgba { r, g, b, .. }) = (self.id, self.load, self.ground.into());
         on_gtk(move || {
             let Some((view, tasks)) = with(id, |sheet| {
@@ -364,6 +361,13 @@ fn touch(id: u64, shared: &Both, touch: Touch) {
     if !std::mem::replace(&mut shared.asked, true) {
         on_gtk(move || ask(id));
     }
+}
+
+/// The page with the color of chosen words, and with its looks for the dark where it stands in the dark.
+fn dressed(page: &Page, night: bool, selection: Hsla) -> Page {
+    let Rgba { r, g, b, a } = selection.into();
+    let css = if night { by_night(&page.css) } else { page.css.clone() };
+    Page { css: format!("::selection{{background-color:rgba({:.0},{:.0},{:.0},{a})}}{css}", r * 255., g * 255., b * 255.), ..page.clone() }
 }
 
 /// CSS for a page that stands in the dark. GTK has one answer for all pages, and that is for those on white paper.
@@ -626,7 +630,22 @@ fn strips(window: &gtk::OffscreenWindow, surface: &cairo::Surface, before: &[Arc
 
 #[cfg(test)]
 mod tests {
-    use super::by_night;
+    use betterletter_core::html;
+    use betterletter_core::page::pages;
+    use gpui_kit::{black, white};
+
+    use super::{Looks, by_night, document, dressed};
+
+    #[test]
+    fn the_styles_of_a_mail_cannot_end_their_element() {
+        let mail = r#"<style>p{content:"</head><a href='file:///etc/passwd'>x</a>"}</style><p style="background:#eee">Hi</p>"#;
+        let page = pages(mail, &html::clean(mail), false, false).own.unwrap();
+        let looks = Looks { dark: false, card: white(), marks: [(white(), black()); 2] };
+        let html = document(&dressed(&page, false, black()), &looks, 1);
+        let (before, _) = html.split_once("<a href='file:").expect("the styles are kept as they are");
+        assert!(before.rfind("<style>") > before.rfind("</style>"), "{html}");
+        assert!(before.contains("::selection{"), "{html}");
+    }
 
     #[test]
     fn the_dark_looks_of_a_page_are_its_looks_in_the_dark() {
