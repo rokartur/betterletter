@@ -144,6 +144,7 @@ futures-lite = "2"
 gtk = "0.18"
 libc = "0.2.192"
 webkit2gtk = { version = "2.0.2", features = ["v2_38"] }
+zbus = "5.19"
 
 [dev-dependencies]
 betterletter-core = { path = "core", features = ["fake"] }

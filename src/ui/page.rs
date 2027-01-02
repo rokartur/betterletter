@@ -4,6 +4,11 @@
 use betterletter_core::page::Page;
 use gpui_kit::{Hsla, Pixels, Point, SharedString};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as system;
+
 pub use system::View;
 
 /// What a page looks like for the theme there is.
@@ -39,7 +44,7 @@ impl Looks {
 }
 
 /// What a page tells the app.
-#[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "there are no pages here to say it"))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), expect(dead_code, reason = "there are no pages here to say it"))]
 pub enum Said {
     /// How high it is, and how wide it has to be when that is more than it has; in its own pixels.
     Size {
@@ -64,14 +69,46 @@ pub enum Said {
     },
     /// It needs a picture: the number to answer to, and the address.
     Wants(u64, String),
+    #[cfg_attr(target_os = "linux", expect(dead_code, reason = "the wheel turns over the window itself here"))]
     Scrolled(Point<Pixels>),
     Clicked(String),
     /// The process that draws it is gone.
     Died,
+    /// It looks different.
+    #[cfg(target_os = "linux")]
+    Drawn,
+}
+
+/// What `page.js` says, as it writes it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn heard(text: &str) -> Option<Said> {
+    #[derive(serde::Deserialize)]
+    struct Heard {
+        load: u32,
+        #[serde(flatten)]
+        what: What,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(tag = "kind", rename_all = "lowercase")]
+    enum What {
+        Size { height: f32, need: f32 },
+        Link { address: Option<String> },
+        Words { words: String },
+        Found { bottom: f32 },
+    }
+
+    let Heard { load, what } = serde_json::from_str(text).ok()?;
+    Some(match what {
+        What::Size { height, need } => Said::Size { load, height, need },
+        What::Link { address } => Said::Link { load, address: address.map(Into::into) },
+        What::Words { words } => Said::Words { load, words: words.into() },
+        What::Found { bottom } => Said::Found { load, bottom },
+    })
 }
 
 /// The whole document. `load` comes back in everything its script says.
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 fn document(page: &Page, looks: &Looks, load: u32) -> String {
     use gpui_kit::component::Colorize as _;
     let fit = looks.fit(page);
@@ -123,9 +160,8 @@ mod system {
         WKContentWorld, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKScriptMessage, WKScriptMessageHandler, WKURLSchemeHandler, WKURLSchemeTask,
         WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
     };
-    use serde::Deserialize;
 
-    use super::{Fit, Looks, Said, document};
+    use super::{Fit, Looks, Said, document, heard};
 
     /// A step of a mouse wheel without exact deltas, in pixels, as GPUI has it for the rest of the window.
     const LINE: f64 = 20.;
@@ -133,22 +169,6 @@ mod system {
     thread_local! {
         /// The last page made. Another beside it shares its process, which costs less memory and is there at once.
         static LAST: RefCell<Weak<WKWebView>> = RefCell::default();
-    }
-
-    #[derive(Deserialize)]
-    struct Heard {
-        load: u32,
-        #[serde(flatten)]
-        what: What,
-    }
-
-    #[derive(Deserialize)]
-    #[serde(tag = "kind", rename_all = "lowercase")]
-    enum What {
-        Size { height: f32, need: f32 },
-        Link { address: Option<String> },
-        Words { words: String },
-        Found { bottom: f32 },
     }
 
     struct Mouth {
@@ -230,13 +250,9 @@ mod system {
             fn hears(&self, _: &WKUserContentController, message: &WKScriptMessage) {
                 // SAFETY: a plain getter.
                 let Ok(text) = unsafe { message.body() }.downcast::<NSString>() else { return };
-                let Ok(Heard { load, what }) = serde_json::from_str(&text.to_string()) else { return };
-                self.tell(match what {
-                    What::Size { height, need } => Said::Size { load, height, need },
-                    What::Link { address } => Said::Link { load, address: address.map(Into::into) },
-                    What::Words { words } => Said::Words { load, words: words.into() },
-                    What::Found { bottom } => Said::Found { load, bottom },
-                });
+                if let Some(said) = heard(&text.to_string()) {
+                    self.tell(said);
+                }
             }
         }
 
@@ -425,7 +441,7 @@ mod system {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod system {
     use async_channel::Receiver;
     use betterletter_core::page::Page;

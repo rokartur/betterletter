@@ -24,14 +24,14 @@ use crate::ui::{self, original::follow};
 use crate::{APP_ID, tr, windows};
 
 /// A page that does not come up by then has a picture that never answers; it is printed without it.
-const PATIENCE: Duration = Duration::from_secs(20);
+pub const PATIENCE: Duration = Duration::from_secs(20);
 
 type Job = Box<dyn FnOnce() + Send>;
 
 static LINE: OnceLock<async_channel::Sender<Job>> = OnceLock::new();
 
 /// Runs `job` on the thread of GTK. Where there is no GTK it is dropped, and with it the channel it would answer on.
-fn on_gtk(job: impl FnOnce() + Send + 'static) {
+pub fn on_gtk(job: impl FnOnce() + Send + 'static) {
     let line = LINE.get_or_init(|| {
         let (line, jobs) = async_channel::unbounded::<Job>();
         if let Err(error) = std::thread::Builder::new().name("webkit".into()).spawn(move || serve(jobs)) {
@@ -67,7 +67,7 @@ pub fn dress(cx: &App) {
     }
 }
 
-fn wear(cx: &App) {
+pub fn wear(cx: &App) {
     let (sheet, dark) = (sheet(cx.theme()), cx.theme().is_dark());
     on_gtk(move || {
         thread_local!(static WORN: gtk::CssProvider = {
@@ -277,6 +277,12 @@ fn view(clicked: Option<async_channel::Sender<Told>>) -> WebView {
         settings.set_enable_javascript(false);
         settings.set_enable_javascript_markup(false);
     }
+    keep_on_page(&view, clicked);
+    view
+}
+
+/// Lets the view go nowhere: a link the user clicks goes to `clicked`.
+pub fn keep_on_page(view: &WebView, clicked: Option<async_channel::Sender<Told>>) {
     view.connect_decide_policy(move |_, decision, kind| {
         if !matches!(kind, PolicyDecisionType::NavigationAction | PolicyDecisionType::NewWindowAction) {
             return false;
@@ -293,10 +299,9 @@ fn view(clicked: Option<async_channel::Sender<Told>>) -> WebView {
         decision.ignore();
         true
     });
-    view
 }
 
-enum Told {
+pub enum Told {
     Opened,
     Clicked(String),
 }
@@ -357,9 +362,11 @@ fn original(engine: Engine, message: MessageId, title: &str, pictures: bool, but
     window.add(&all);
     window.show_all();
 
+    let with_pictures = Rc::new(Cell::new(pictures));
     let load = {
-        let (view, withheld, failure) = (view.clone(), withheld.clone(), failure.clone());
+        let (view, withheld, failure, why, with_pictures) = (view.clone(), withheld.clone(), failure.clone(), why.clone(), with_pictures.clone());
         move |pictures| {
+            with_pictures.set(pictures);
             let paper = Paper::of(&engine, &[message], pictures);
             withheld.set_visible(paper.as_ref().is_ok_and(|paper| paper.remote && !pictures));
             failure.set_visible(paper.is_err());
@@ -370,6 +377,19 @@ fn original(engine: Engine, message: MessageId, title: &str, pictures: bool, but
         }
     };
     load(pictures);
+    view.connect_web_process_terminated({
+        let (load, withheld, first) = (load.clone(), withheld.clone(), Cell::new(true));
+        move |_, _| {
+            // Once: a page that ends its process each time would start over for good.
+            if first.replace(false) {
+                load(with_pictures.get());
+            } else {
+                withheld.set_visible(false);
+                why.set_text(&tr!("reader.page_died"));
+                failure.set_visible(true);
+            }
+        }
+    });
     withheld.connect_clicked(move |_| load(true));
     window.connect_key_press_event(|window, key| {
         let closes = key.keyval() == gdk::keys::constants::Escape || key.state().contains(gdk::ModifierType::CONTROL_MASK) && matches!(key.keyval().to_unicode(), Some('w' | 'W'));
