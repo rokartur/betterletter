@@ -25,10 +25,11 @@ jobs:
         env:
           BETTERLETTER_GOOGLE_CLIENT_ID: ${{ secrets.BETTERLETTER_GOOGLE_CLIENT_ID }}
           BETTERLETTER_GOOGLE_CLIENT_SECRET: ${{ secrets.BETTERLETTER_GOOGLE_CLIENT_SECRET }}
+          BETTERLETTER_MICROSOFT_CLIENT_ID: ${{ secrets.BETTERLETTER_MICROSOFT_CLIENT_ID }}
         run: |
-          # Without them the packages would build all the same, and nobody could sign in with Google.
-          : "${BETTERLETTER_GOOGLE_CLIENT_ID:?}" "${BETTERLETTER_GOOGLE_CLIENT_SECRET:?}"
-          docker run --rm -v "$PWD:/src" -w /src -e BETTERLETTER_GOOGLE_CLIENT_ID -e BETTERLETTER_GOOGLE_CLIENT_SECRET betterletter-linux scripts/package-linux.sh
+          # Without them the packages would build all the same, and nobody could sign in in the browser.
+          : "${BETTERLETTER_GOOGLE_CLIENT_ID:?}" "${BETTERLETTER_GOOGLE_CLIENT_SECRET:?}" "${BETTERLETTER_MICROSOFT_CLIENT_ID:?}"
+          docker run --rm -v "$PWD:/src" -w /src -e BETTERLETTER_GOOGLE_CLIENT_ID -e BETTERLETTER_GOOGLE_CLIENT_SECRET -e BETTERLETTER_MICROSOFT_CLIENT_ID betterletter-linux scripts/package-linux.sh
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
