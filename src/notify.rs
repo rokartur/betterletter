@@ -30,6 +30,9 @@ pub struct Note {
     /// The address it came to, where the user has several.
     #[cfg_attr(not(all(target_os = "linux", not(any(test, feature = "driver")))), expect(dead_code, reason = "only the desktops of Linux show it"))]
     pub account: Option<String>,
+    /// It is taken back once the user has seen the mail.
+    #[cfg_attr(not(all(target_os = "linux", not(any(test, feature = "driver")))), expect(dead_code, reason = "only the desktops of Linux take one back"))]
+    pub fades: bool,
     /// Each an id and its label.
     pub actions: Vec<(&'static str, SharedString)>,
 }
@@ -245,7 +248,7 @@ mod tests {
     fn a_mail_puts_no_markup_into_a_notification(cx: &mut TestAppContext) {
         cx.update(|cx| {
             cx.set_app_identity("id", "BetterLetter");
-            super::post(super::Note { tag: "1".into(), title: "Ola".into(), lead: String::new(), text: "Q&A <a href=\"https://evil.example\">x</a>".into(), from: None, account: None, actions: Vec::new() }, cx);
+            super::post(super::Note { tag: "1".into(), title: "Ola".into(), lead: String::new(), text: "Q&A <a href=\"https://evil.example\">x</a>".into(), from: None, account: None, fades: true, actions: Vec::new() }, cx);
         });
         assert_eq!(cx.shown_system_notifications()[0].body, "Q&amp;A &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;");
     }

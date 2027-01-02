@@ -52,10 +52,15 @@ fn settle(post: &Entity<Post>, cx: &mut App) {
     for tag in notify::shown(cx) {
         let Some(id) = tag.strip_prefix(TAG).and_then(|id| id.parse::<MessageId>().ok()) else { continue };
         let message = post.read(cx).engine.store().message(id);
-        if message.is_ok_and(|message| message.is_none_or(|message| message.flags.has(Flags::SEEN) && message.raised.is_none())) {
+        if message.is_ok_and(|message| message.is_none_or(|message| !waits(&message))) {
             notify::take_back(&tag, cx);
         }
     }
+}
+
+/// Whether the user has yet to see it. A rule can tell of mail that it marked as read itself.
+fn waits(message: &Message) -> bool {
+    !message.flags.has(Flags::SEEN) || message.raised.is_some()
 }
 
 fn answered(tag: &str, action: Option<&str>, cx: &mut App) {
@@ -132,6 +137,7 @@ fn note(message: &Message, title: String, cx: &App) -> Note {
         text: post::start_of(&message.snippet, message.seal).to_string(),
         from: Some(message.from.display().to_string()),
         account,
+        fades: waits(message),
         actions: actions(cx),
     }
 }
@@ -152,7 +158,7 @@ fn tell(messages: &[Message], cx: &mut App) {
         });
         let body = names.iter().take(FEW).cloned().collect::<Vec<_>>().join(", ");
         let title = t!("news.several", count = messages.len()).to_string();
-        return notify::post(Note { tag: format!("{TAG}{}", newest.id), title, lead: String::new(), text: body, from: None, account: None, actions: Vec::new() }, cx);
+        return notify::post(Note { tag: format!("{TAG}{}", newest.id), title, lead: String::new(), text: body, from: None, account: None, fades: waits(newest), actions: Vec::new() }, cx);
     }
     for message in messages {
         notify::post(note(message, message.from.display().to_string(), cx), cx);

@@ -27,7 +27,7 @@ const EXPIRED: u32 = 1;
 
 struct Bubbles {
     orders: Sender<Order>,
-    /// The tags of those that may still be there.
+    /// The tags of those that may still be there and go once their mail is seen.
     shown: VecDeque<String>,
 }
 
@@ -96,12 +96,14 @@ pub fn post(note: Note, cx: &mut App) {
         return;
     }
     let face = note.from.as_deref().and_then(|name| face(name, cx));
-    let tag = note.tag.clone();
+    let (tag, fades) = (note.tag.clone(), note.fades);
     let order = Order::Show(Box::new(Bubble { note, app: "BetterLetter".into(), open: tr!("news.open").to_string(), face }));
     let bubbles = cx.global_mut::<Bubbles>();
     if bubbles.orders.try_send(order).is_ok() {
         bubbles.shown.retain(|own| *own != tag);
-        bubbles.shown.push_back(tag);
+        if fades {
+            bubbles.shown.push_back(tag);
+        }
         if bubbles.shown.len() > MOST {
             bubbles.shown.pop_front();
         }
