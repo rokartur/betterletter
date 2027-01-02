@@ -79,8 +79,15 @@ variables the app is signed ad hoc, which is enough for your own computer. A bun
 | `BETTERLETTER_MICROSOFT_CLIENT_ID` | Signing in with Microsoft |
 | `BETTERLETTER_REPORTS` | The address error reports are written to |
 
-The packages for Linux are made in a container, once with `linux/amd64` and once with `linux/arm64`; the build reads the
-same variables, handed over with `-e`:
+The packages for Linux are made on GitHub, with the client IDs from the secrets of the repository. Put them into `dist`:
+
+```sh
+gh workflow run linux.yml --ref main
+gh run download <run> --dir dist && mv dist/packages-*/* dist
+```
+
+Or in a container, once with `linux/amd64` and once with `linux/arm64`; the build reads the same variables, handed over
+with `-e`:
 
 ```sh
 docker build --platform linux/amd64 -t betterletter-linux linux
